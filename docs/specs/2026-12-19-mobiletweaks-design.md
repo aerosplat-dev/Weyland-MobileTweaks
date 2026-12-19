@@ -137,19 +137,19 @@ defaults and the settings label. Layout features do **not** use it; they use the
   tablet and phone starting points chosen by the builder; the operator adjusts them from the
   control afterwards.
 - **Scope (operator decision): all text follows the chosen size; bars, icons and buttons keep
-  their standard size.** Core derives the controls from `--mainFontSize` too (`style.css` ~104-111):
-  `--bottomFormBlockPadding`, `--bottomFormIconSize` (and through it `--bottomFormBlockSize`),
-  `--topBarIconSize`, `--topBarBlockPadding` (and through them `--topBarBlockSize`). Pin those to
-  the values they have at the standard 15px (for example `--topBarIconSize: 30px`) so a smaller
-  text size never shrinks the top bar, its icons or the send-row buttons. Other `--mainFontSize`
-  consumers that are really control sizes rather than text can be pinned the same way if live
-  testing shows they shrink touch targets (builder's call).
-- **How it applies:** set `--mainFontSize` inline on `document.documentElement` with `important`
-  priority, plus the pinned control variables above. Core defines
-  `--mainFontSize: calc(var(--fontScale) * 15px)` in `style.css` and only ever writes `--fontScale`
-  inline, so overriding `--mainFontSize` takes over all text sized from it and is immune to theme
-  switches, which rewrite `font_scale`. `power_user.font_scale` is never written. Turning the
-  feature off removes the inline properties and core's Font Scale applies again.
+  their standard size.**
+- **How it applies (mechanism verified live 2026-12-19 on WebKit, Chromium and Firefox):** set
+  `--mainFontSize` inline on **`document.body`** (not `<html>`) with `important` priority. Core
+  declares the control variables (`--topBarIconSize`, `--topBarBlockPadding`,
+  `--bottomFormIconSize`, `--bottomFormBlockPadding` and the block sizes built from them) on `:root`,
+  where they are resolved with the root's 15px and inherited as finished values. So text inside
+  `<body>` follows the new size while the controls keep their standard size with no pin list.
+  Measured at 12px: message text 13.5 to 10.8px, input text 15 to 12px, menus 15 to 12px; top-bar
+  icon 30px, top bar 34.5px, send button 28.5px unchanged. Nothing else in core, the themes or the
+  bundled extensions writes `--mainFontSize`. Theme switches rewrite `font_scale`, which cannot
+  reach a body-level override. `power_user.font_scale` is never written. Turning the feature off
+  removes the inline property and core's Font Scale applies again. Side effect, intended: elements
+  mounted outside `<body>` (WeyPhone's portal is a sibling of `<body>`) do not follow.
 - **The control:** hide the Font Scale block (the container around `#font_scale`, found from
   `#font_scale` itself, not a hardcoded path) and insert in its place "Text size (this device)":
   a slider plus number field in whole pixels (range is the builder's call, roughly 10 to 24), a
@@ -157,8 +157,9 @@ defaults and the settings label. Layout features do **not** use it; they use the
   User Settings in the full layout and inside the merged Settings panel under Streamlined UI; it
   must be found and work in both.
 - **Moonlit still enabled:** Moonlit pins message paragraphs with an inline `!important`
-  `--messageTextFontSize`. Do not fight it. If Moonlit is enabled, show a one-line note under the
-  control saying message text will not follow until Moonlit is turned off.
+  `--messageTextFontSize` on `<html>`. Do not fight it. Detect it by that inline property (never
+  by Moonlit's folder name) and, when present, show a one-line note under the control saying
+  message text will not follow until Moonlit is turned off.
 
 ### 5.3 Keyboard and scroll (issues 3, 4 and 5)
 
@@ -179,14 +180,26 @@ Mechanism (direction; details are the builder's):
     message. Editing a message higher up, you lose your place entirely. This is a **jump to the
     bottom**, not a drift.
   - In menu fields (persona fields and similar), the keyboard covers the field being typed into.
-- **Diagnose the jump first.** Core's own observer should not cause it: it only shifts by the
-  height delta when not at the bottom. Before building the anchor, reproduce with Moonlit disabled
-  (a simulated viewport shrink while an edit box higher up has focus) and find what scrolls
-  `#chat` to the bottom. Candidates seen in code: `browser-fixes.js` `fixFunkyPositioning`, which
-  on mobile flips `<html>` to `position: fixed` for one frame on every `resize`; a
-  `scrollChatToBottom()` path (`script.js` ~2231) firing on some event; Moonlit's observers and its
-  `#send_form { transition: all 0.5s }`. Our fix must neutralize the real cause from outside
-  (restoring the position afterwards, or preventing the trigger) without editing core.
+- **Diagnosis (done 2026-12-19, Playwright, Moonlit on and off, all three engines).** Not a
+  script bug and not Moonlit. Two things add up:
+  1. Core opens the editor with the caret at the **end** of the message (`script.js` ~10267:
+     `focus()` then `setSelectionRange(len, len)`). The browser itself then scrolls `#chat` to
+     bring the caret into view. No script makes this scroll (no setter call was logged, only a
+     scroll event): measured +484px on Chromium and +133px on WebKit for a 770px message;
+     Firefox did not scroll.
+  2. When the keyboard shrinks the viewport, core's `#chat` `ResizeObserver`
+     (`RossAscends-mods.js:882`) keeps the bottom edge fixed by shifting `scrollTop` by the height
+     lost (+364px for a 364px shrink), pushing the top of the edit box further up and out of view.
+     Firefox lacks `field-sizing`, so core's observer is inactive there and nothing compensates.
+  Together the view lands on the last lines of the message being edited, which is what the
+  operator sees. Moonlit made no difference.
+- **Fix for editing: hold the edited message where it was.** When the user taps a message's edit
+  button, record (in a capture-phase listener, before core's handler runs) that message's top
+  edge position on screen. After core opens and focuses the editor, and through the keyboard
+  resize that follows, put the message's top edge back at that screen position, overriding both
+  the native caret scroll and core's bottom-edge shift. The hold ends as soon as the user touches,
+  scrolls or types, or after a short time limit. Core's own behavior (caret at the end) is not
+  changed; when the user types at the end, the browser revealing the caret is expected.
 - Keep an up-to-date **chat anchor** from `#chat` scroll events: whether the view is at the
   bottom, plus the message element at the bottom edge and its offset. On a `#chat` size change
   (`ResizeObserver`), restore from the anchor by computing the **absolute** `scrollTop` (never by
@@ -317,5 +330,6 @@ scroll-container padding with (a).
   untouched.
 - iOS page-slide fix stands down when focus is outside SillyTavern's own UI, so WeyPhone keeps
   today's behavior.
-- Chat anchor restores an absolute position and is built only after diagnosing what causes the
-  jump to the bottom.
+- Chat anchor restores an absolute position. The edit jump was diagnosed (5.3) and is fixed by
+  holding the edited message in place rather than by changing core's caret placement.
+- Text size applies on `<body>`, not `<html>`, so controls keep their size without a pin list.
