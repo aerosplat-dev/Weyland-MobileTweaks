@@ -36,8 +36,11 @@ function userAgent(engine, touch) {
     return touch === 'tablet' ? UA.androidTablet : UA.android;
 }
 
-/** Opens a logged-in page. moonlit: load Moonlit Echoes or block it. streamlined: undefined keeps the operator's layout. */
-export async function openSession(engine, profileName, { moonlit = false, streamlined, init } = {}) {
+/**
+ * Opens a logged-in page. streamlined: undefined keeps the operator's layout. Only official extensions
+ * matter for conflicts, so the third-party Moonlit Echoes theme is always kept out of test sessions.
+ */
+export async function openSession(engine, profileName, { streamlined, init } = {}) {
     const { WT_URL, WT_USER, WT_PASS } = process.env;
     if (!WT_URL || !WT_USER || !WT_PASS) throw new Error('Set WT_URL, WT_USER and WT_PASS');
     const profile = PROFILES[profileName];
@@ -66,7 +69,8 @@ export async function openSession(engine, profileName, { moonlit = false, stream
     }, { w: profile.width, h: profile.height, coarse: Boolean(profile.touch) });
     if (init) await context.addInitScript(init); // a scenario's own stubs, installed before the app loads
 
-    if (!moonlit) await page.route(/MoonlitEchoesTheme/, r => r.abort());
+    await page.route(/MoonlitEchoesTheme/, r => r.abort());
+    // Streamlined UI on or off in this browser only, by rewriting the settings the page receives.
     if (streamlined !== undefined) {
         await page.route('**/api/settings/get', async (route) => {
             const response = await route.fetch();
@@ -165,8 +169,38 @@ export function diffSettings() {
     return diff(JSON.parse(readFileSync(BACKUP, 'utf8')), JSON.parse(readFileSync(SETTINGS, 'utf8')));
 }
 
+/**
+ * Settings a test session changes and must put back: the extension's own switches, the layout and
+ * theme switches a session forces, the persona a chat can lock, per-character Quick Reply configs.
+ * Everything else is left as it is now (the operator may be using the app while tests run).
+ */
+const TEST_TOUCHED = [
+    ['extension_settings', 'Weyland-MobileTweaks'],
+    ['extension_settings', 'disabledExtensions'],
+    ['extension_settings', 'quickReplyV2', 'characterConfigs'],
+    ['user_avatar'],
+    ['power_user', 'default_persona'],
+];
+
 export function restoreSettings() {
-    writeFileSync(SETTINGS, readFileSync(BACKUP));
+    const before = JSON.parse(readFileSync(BACKUP, 'utf8'));
+    const now = JSON.parse(readFileSync(SETTINGS, 'utf8'));
+    let changed = false;
+    for (const path of TEST_TOUCHED) {
+        const get = (o) => path.reduce((x, k) => (x == null ? undefined : x[k]), o);
+        const was = get(before);
+        if (JSON.stringify(was) === JSON.stringify(get(now))) continue;
+        const parent = path.slice(0, -1).reduce((x, k) => (x[k] ??= {}), now);
+        if (was === undefined) delete parent[path.at(-1)];
+        else parent[path.at(-1)] = was;
+        changed = true;
+    }
+    if (changed) writeFileSync(SETTINGS, JSON.stringify(now, null, 4));
+}
+
+/** Differences left after restoreSettings that are not the per-device display globals. */
+export function untouchedChanges() {
+    return diffSettings().filter(p => !p.startsWith('/extension_settings/variables/global/'));
 }
 
 export const scratch = SCRATCH;

@@ -65,8 +65,10 @@ body.wtm-topbar #top-settings-holder .drawer-icon {
 }
 
 /* Phone input layout: body.wtm-input
-   The text box gets a full-width row of its own, the button groups sit underneath it, and the
-   QuickReplies bar moves below the input. Reordered with CSS only; no element is moved. */
+   The input keeps core's single row: the left buttons (menu, wand and any other button enabled for
+   this area), the text box, then the send button on the right. On narrow screens the QuickReplies
+   bar moves below that row, as Moonlit Echoes' "Move QRs Bar Below Input" did. Reordered with CSS
+   only; no element is moved. */
 @media screen and (max-width: 1000px) {
     body.wtm-input #send_form {
         display: flex;
@@ -85,44 +87,12 @@ body.wtm-topbar #top-settings-holder .drawer-icon {
         order: 3;
     }
 
-    body.wtm-input #nonQRFormItems {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        grid-template-areas:
-            "textarea textarea"
-            "left right";
-        gap: 0;
-    }
-
-    body.wtm-input #nonQRFormItems > #send_textarea {
-        grid-area: textarea;
-        width: 100%;
-        box-sizing: border-box;
-    }
-
-    body.wtm-input #nonQRFormItems > #leftSendForm,
-    body.wtm-input #nonQRFormItems > #rightSendForm {
-        display: flex;
-        align-items: center;
-    }
-
     body.wtm-input #nonQRFormItems > #leftSendForm {
-        grid-area: left;
-        justify-content: flex-start;
+        padding-left: 6px;
     }
 
     body.wtm-input #nonQRFormItems > #rightSendForm {
-        grid-area: right;
-        justify-content: flex-end;
-    }
-
-    body.wtm-input #leftSendForm > div,
-    body.wtm-input #rightSendForm > div {
-        font-size: 16px;
-    }
-
-    body.wtm-input #leftSendForm > div {
-        width: var(--bottomFormBlockSize);
+        padding-right: 6px;
     }
 
     /* One row of QuickReplies. The full layout already forces one row (quick-reply-ext); Streamlined
@@ -131,6 +101,16 @@ body.wtm-topbar #top-settings-holder .drawer-icon {
         max-height: var(--wtm-qr-row, 38px);
         overflow-y: auto;
     }
+}
+
+/* Close the seam between the chat and the input: core gives the chat a 1px bottom border and leaves
+   1px of margin above the input area, where the page background shows through as a thin line. */
+body.wtm-input #chat {
+    border-bottom-width: 0;
+}
+
+body.wtm-input #form_sheld {
+    margin-top: 0;
 }
 
 /* Hide scrollbars on narrow screens: body.wtm-noscrollbars (scrolling itself still works) */
@@ -192,4 +172,30 @@ body.wtm-keyboard.wtm-kb-overlay {
 body.wtm-keyboard.wtm-kb-overlay #sheld {
     height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize) - 1px) !important;
     max-height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize) - 1px) !important;
+}
+
+/* Message backgrounds: body.wtm-mesbg (Moonlit Echoes' message blocks, for every chat style)
+   Each message's content block gets a solid fill in the theme's own message colors, rounded, with
+   padding; the message row itself drops any background, border or shadow a chat style gives it. */
+body.wtm-mesbg #chat .mes {
+    border: none;
+    box-shadow: none !important;
+    background-color: unset !important;
+    padding: 10px 0;
+}
+
+body.wtm-mesbg #chat .mes .mes_block {
+    background-color: var(--SmartThemeBotMesBlurTintColor) !important;
+    border-radius: 15px;
+    padding: 1em 1em 0;
+    box-shadow: 3px 3px 8px 0 rgba(0, 0, 0, 0.03) !important;
+}
+
+body.wtm-mesbg #chat .mes .mes_text {
+    padding-right: 0 !important;
+    padding-bottom: 10px;
+}
+
+body.wtm-mesbg #chat .mes[is_user="true"] .mes_block {
+    background-color: var(--SmartThemeUserMesBlurTintColor) !important;
 }

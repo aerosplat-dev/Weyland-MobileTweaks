@@ -334,3 +334,18 @@ scroll-container padding with (a).
   keeping the edit box's caret line visible, the same caret keeper as menu fields (operator, after
   trying the earlier hold-in-place fix on a device), not by changing core's caret placement.
 - Text size applies on `<body>`, not `<html>`, so controls keep their size without a pin list.
+
+## 10. Operator review 2 (2026-12-19)
+
+- **Phone input layout is one row.** Left buttons (menu, wand and any other enabled button), the
+  text box, then the send button, as core lays them out; on narrow screens the QuickReplies bar
+  still moves below that row. (Moonlit's "New Mobile Input Field" option gave the text box its own
+  row; the operator wants the single row.)
+- **No seam above the input.** Under the phone input layout, `#chat`'s 1px bottom border and
+  `#form_sheld`'s 1px top margin are removed at every width.
+- **Message backgrounds (new switch, on by default).** Moonlit's message blocks for every chat
+  style: `.mes` loses its background, border and shadow; `.mes_block` gets
+  `--SmartThemeBotMesBlurTintColor` (user messages: `--SmartThemeUserMesBlurTintColor`), 15px
+  radius and Moonlit's padding.
+- **Moonlit Echoes is out of the test suite.** Only official extensions matter for conflicts;
+  Moonlit will be uninstalled once this extension is finished.

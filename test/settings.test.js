@@ -7,11 +7,12 @@ test('MODULE_NAME and FEATURES match the spec', () => {
     assert.deepEqual(FEATURES.map(f => [f.key, f.bodyClass]), [
         ['textSize', 'wtm-textsize'], ['keyboard', 'wtm-keyboard'], ['topBar', 'wtm-topbar'],
         ['inputLayout', 'wtm-input'], ['hideScrollbars', 'wtm-noscrollbars'], ['menuFit', 'wtm-menufit'],
-        ['noMenuAnimations', 'wtm-noanim'], ['hideNumberArrows', 'wtm-nospin'],
+        ['noMenuAnimations', 'wtm-noanim'], ['hideNumberArrows', 'wtm-nospin'], ['messageBackground', 'wtm-mesbg'],
     ]);
     assert.deepEqual(FEATURES.map(f => f.label), [
         'Text size per device', 'Keyboard and scroll fixes', 'Centered top bar', 'Phone input layout',
         'Hide scrollbars on narrow screens', 'Menus fit the screen', 'No menu animations', 'Hide arrows in number fields',
+        'Message backgrounds',
     ]);
 });
 
@@ -40,5 +41,11 @@ test('featureClasses maps exactly the enabled features', () => {
     const s = structuredClone(defaultSettings);
     s.features.topBar = false;
     s.features.menuFit = false;
-    assert.deepEqual(featureClasses(s), ['wtm-textsize', 'wtm-keyboard', 'wtm-input', 'wtm-noscrollbars', 'wtm-noanim', 'wtm-nospin']);
+    assert.deepEqual(featureClasses(s), ['wtm-textsize', 'wtm-keyboard', 'wtm-input', 'wtm-noscrollbars', 'wtm-noanim', 'wtm-nospin', 'wtm-mesbg']);
+});
+
+test('getSettings back-fills a feature added after the user installed (on by default)', () => {
+    const old = Object.fromEntries(FEATURES.filter(f => f.key !== 'messageBackground').map(f => [f.key, true]));
+    const ext = { [MODULE_NAME]: { features: old } };
+    assert.equal(getSettings(ext).features.messageBackground, true);
 });

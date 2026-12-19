@@ -1,4 +1,4 @@
-// node test/live/check.mjs <engine> <scenario> [--profile=<name>] [--streamlined|--full] [--moonlit]
+// node test/live/check.mjs <engine> <scenario> [--profile=<name>] [--streamlined|--full]
 import { openSession, openLongChat, waitForApp, PROFILES, scratch } from './harness.mjs';
 
 const args = process.argv.slice(2);
@@ -6,7 +6,6 @@ const [engine, scenario] = args.filter(a => !a.startsWith('--'));
 const flag = (name) => args.find(a => a.startsWith(`--${name}`));
 const profile = flag('profile')?.split('=')[1] ?? 'phone-portrait';
 const streamlined = flag('streamlined') ? true : flag('full') ? false : undefined;
-const moonlit = Boolean(flag('moonlit'));
 
 const failures = [];
 const expect = (cond, msg) => { if (!cond) failures.push(msg); };
@@ -135,11 +134,15 @@ export const scenarios = {
                 nonQR: R('#nonQRFormItems'), ta: R('#send_textarea'), left: R('#leftSendForm'), right: R('#rightSendForm'), qr: R('#qr--bar'),
                 wrap: getComputedStyle(document.querySelector('#qr--bar > .qr--buttons')).flexWrap,
                 sendHit: Boolean(hit && hit.closest('#send_but')),
+                // The seam between the chat and the input: no gap, no border line.
+                seam: (() => { const c = document.getElementById('chat'); return { gap: document.getElementById('form_sheld').getBoundingClientRect().top - c.getBoundingClientRect().bottom, border: parseFloat(getComputedStyle(c).borderBottomWidth) }; })(),
             };
         });
         if (m.narrow) {
-            expect(Math.abs(m.ta.w - m.nonQR.w) <= 2, `textarea ${m.ta.w} not full width of ${m.nonQR.w}`);
-            expect(m.left.t >= m.ta.b - 1 && m.right.t >= m.ta.b - 1, 'button groups not below the textarea');
+            // One row: left buttons, text box, send button, vertically centered on each other.
+            const mid = (b) => (b.t + b.b) / 2;
+            expect(Math.abs(mid(m.left) - mid(m.ta)) <= 3 && Math.abs(mid(m.right) - mid(m.ta)) <= 3, `not one row: left ${mid(m.left)}, text ${mid(m.ta)}, right ${mid(m.right)}`);
+            expect(m.left.r <= m.ta.l + 1 && m.ta.r <= m.right.l + 1, 'order is not left buttons, text box, send');
             expect(Math.abs(m.left.l - m.nonQR.l) <= 2 && Math.abs(m.right.r - m.nonQR.r) <= 2, 'button groups not at the edges');
             expect(m.qr.t >= m.nonQR.b - 1, `QR bar (top ${m.qr.t}) not below the input (bottom ${m.nonQR.b})`);
             if (streamlined) expect(m.qr.h <= 39, `QR bar ${m.qr.h}px tall, more than one row`);
@@ -148,8 +151,41 @@ export const scenarios = {
         }
         if (streamlined === false) expect(m.wrap === 'nowrap', `quick-reply-ext one-row rule lost: ${m.wrap}`);
         expect(m.sendHit, 'send button is covered');
+        expect(Math.abs(m.seam.gap) <= 0.5 && m.seam.border === 0, `seam above the input: gap ${m.seam.gap}, chat border ${m.seam.border}`);
         await shot(page, 'input');
         return m;
+    },
+
+    async 'message-bg'(page) {
+        await openLongChat(page);
+        const styles = ['flatchat', 'bubblechat', 'documentstyle'];
+        const read = () => page.evaluate(() => {
+            const theme = getComputedStyle(document.body);
+            const norm = (c) => { const d = document.createElement('div'); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; };
+            const pick = (user) => { const m = document.querySelector(`#chat .mes[is_user="${user}"]`); if (!m) return null; const b = getComputedStyle(m.querySelector('.mes_block')); const r = getComputedStyle(m); return { block: b.backgroundColor, radius: b.borderTopLeftRadius, row: r.backgroundColor, rowShadow: r.boxShadow }; };
+            return { bot: pick('false'), user: pick('true'), botTint: norm(theme.getPropertyValue('--SmartThemeBotMesBlurTintColor')), userTint: norm(theme.getPropertyValue('--SmartThemeUserMesBlurTintColor')) };
+        });
+        const original = await page.evaluate((list) => list.filter(c => document.body.classList.contains(c)), styles);
+        const out = {};
+        for (const style of styles) {
+            await page.evaluate(([list, c]) => { for (const x of list) document.body.classList.remove(x); document.body.classList.add(c); }, [styles, style]);
+            await page.waitForTimeout(200);
+            const r = out[style] = await read();
+            for (const who of ['bot', 'user']) {
+                const m = r[who];
+                if (!m) continue;
+                expect(m.block === r[`${who}Tint`] && m.radius === '15px', `${style} ${who}: block ${m.block} (${m.radius}) instead of ${r[`${who}Tint`]}`);
+                expect(m.row === 'rgba(0, 0, 0, 0)' && m.rowShadow === 'none', `${style} ${who}: message row keeps ${m.row} / ${m.rowShadow}`);
+            }
+        }
+        await page.evaluate(() => document.getElementById('wtm-feature-messageBackground').click());
+        out.off = await read();
+        expect(out.off.bot?.radius !== '15px', 'block still rounded with the feature off');
+        await page.evaluate(() => document.getElementById('wtm-feature-messageBackground').click());
+        await page.evaluate(([list, keep]) => { for (const x of list) document.body.classList.remove(x); for (const x of keep) document.body.classList.add(x); }, [styles, original]);
+        await shot(page, 'mesbg');
+        await page.waitForTimeout(2500);
+        return out;
     },
 
     async 'menu-fit'(page) {
@@ -236,10 +272,6 @@ export const scenarios = {
         // Only engines that implement text-size-adjust (mobile browsers; Chromium) can show it.
         if (out.start.adjustSupported) expect(out.start.adjust.trim() === '100%', `text-size-adjust ${out.start.adjust}`);
         else out.adjustNote = `${engine} does not implement text-size-adjust; not verifiable here`;
-        if (moonlit) {
-            expect(out.start.moonlitNote === true, 'Moonlit note not shown');
-            return out;
-        }
         expect(out.start.moonlitNote === false, 'Moonlit note shown without Moonlit');
 
         await setSize(12);
@@ -617,14 +649,14 @@ scenarios['ios-slide'].init = () => {
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-    const { browser, page } = await openSession(engine, profile, { moonlit, streamlined, init: scenarios[scenario]?.init });
+    const { browser, page } = await openSession(engine, profile, { streamlined, init: scenarios[scenario]?.init });
     let result;
     try {
         if (!scenarios[scenario]) throw new Error(`Unknown scenario ${scenario}`);
-        result = await scenarios[scenario](page, { engine, profile, streamlined, moonlit, expect });
+        result = await scenarios[scenario](page, { engine, profile, streamlined, expect });
     } finally {
         await browser.close();
     }
-    console.log(JSON.stringify({ engine, scenario, profile, streamlined, moonlit, ok: failures.length === 0, failures, result }));
+    console.log(JSON.stringify({ engine, scenario, profile, streamlined, ok: failures.length === 0, failures, result }));
     process.exitCode = failures.length ? 1 : 0;
 }

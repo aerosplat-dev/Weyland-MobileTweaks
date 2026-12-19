@@ -15,11 +15,12 @@ by default.
 | **Text size per device** | Replaces the Font Scale slider with a text size in pixels, saved separately on each device (see below). |
 | **Keyboard and scroll fixes** | Keeps your place in the chat when the keyboard opens or closes, keeps the line you are typing on just above the keyboard (when editing a message as well as in menus and forms), and on iPhone and iPad stops the whole page from sliding up when you type in the chat or a menu. |
 | **Centered top bar** | Groups the top-bar buttons in the middle with even gaps instead of spreading them across the full width. |
-| **Phone input layout** | On narrow screens, gives the message box the full width with its buttons on a row underneath, and puts the Quick Reply bar below it. |
+| **Phone input layout** | Keeps the menu and wand buttons (and any other buttons you enable there) on the left of the message box and the send button on its right, on one row; on narrow screens the Quick Reply bar moves below it. Also closes the thin line between the chat and the message box. |
 | **Hide scrollbars on narrow screens** | Hides scrollbars on phones and small tablets. Scrolling works as before. |
 | **Menus fit the screen** | Side panels use the full screen height, and top-bar menus stop above the message box, including while the keyboard is open. |
 | **No menu animations** | Menus and panels open instantly instead of sliding. |
 | **Hide arrows in number fields** | Removes the small up and down arrows from number fields. |
+| **Message backgrounds** | Gives every chat message a solid, rounded background in your theme's message colors, whichever chat style you use, so text stays readable over any background image. |
 
 ## Text size
 

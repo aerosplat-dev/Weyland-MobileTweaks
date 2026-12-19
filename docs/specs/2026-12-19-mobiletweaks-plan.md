@@ -56,7 +56,7 @@
 | `lib/ui/textSizeControl.js` | Replacement for the Font Scale block |
 | `test/*.test.js` | Unit tests for `lib/*.js`, plus `imports.test.js` and `invariants.test.js` |
 | `test/live/harness.mjs` | Playwright login, device profiles, Moonlit switch, settings backup/diff |
-| `test/live/check.mjs` | Live scenarios, `node test/live/check.mjs <engine> <scenario> [--streamlined] [--moonlit]` |
+| `test/live/check.mjs` | Live scenarios, `node test/live/check.mjs <engine> <scenario> [--streamlined|--full]` |
 | `README.md` | User-facing only: what it does, the switches, the text-size control |
 
 ---
@@ -301,6 +301,6 @@ Expected: all PASS.
 
 - [ ] **Step 2: Commit** `git add README.md test/live && git commit -m "README and full live matrix"`
 
-- [ ] **Step 3 (controller): Run the matrix**: `all` on `webkit`, `chromium`, `firefox` × `phone-portrait`, `phone-landscape`, `tablet-portrait`, `tablet-landscape`, `desktop` × Streamlined on and off, Moonlit off; then one pass per engine with Moonlit on (`phone-portrait`). Also: switch layouts with the real Weyland UI Switch button once per engine (it reloads) and confirm every feature class and the text size are present after the reload; restore the operator's layout afterwards. Settings diff must be empty after restore. Report, per engine, which behaviors were verified only against an emulated keyboard model (Tasks 6 to 8).
+- [ ] **Step 3 (controller): Run the matrix**: `all` on `webkit`, `chromium`, `firefox` × `phone-portrait`, `phone-landscape`, `tablet-portrait`, `tablet-landscape`, `desktop` × Streamlined on and off (Moonlit Echoes is always kept out of test sessions: operator ruling 2026-12-19, only official extensions matter for conflicts). Also: switch layouts with the real Weyland UI Switch button once per engine (it reloads) and confirm every feature class and the text size are present after the reload; restore the operator's layout afterwards. Settings diff must be empty after restore. Report, per engine, which behaviors were verified only against an emulated keyboard model (Tasks 6 to 8).
 
 - [ ] **Step 4: Final whole-branch review** by a freshly dispatched reviewer (not an implementer), told not to trust prior reports, re-checking by reading code: no DOM moves; no `power_user.font_scale` writes; every runtime module's `destroy()` removes everything it added; the chat keeper's hold ends on user input and never fights streaming; the page-slide guard stands down outside SillyTavern's own UI; no hardcoded install paths.
