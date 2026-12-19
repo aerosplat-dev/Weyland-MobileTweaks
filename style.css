@@ -127,6 +127,39 @@ body.wtm-input #form_sheld {
     margin-top: 0;
 }
 
+/* Nothing below the input: core sizes the chat column 1px short of the page bottom (desktop "wiggle
+   room" for dragging it; on iPhone/iPad the iOS-only block leaves the same 1px), and Streamlined's
+   home screen (no chat open, input hidden) gives #chat the same 1px short height, so a sliver of page
+   background showed at the bottom. Phones and tablets in any orientation, and narrow windows. */
+body.wtm-input:is(.wtm-device-phone, .wtm-device-tablet):not(.movingUI):not(.waifuMode) #sheld,
+body.wtm-input:is(.wtm-device-phone, .wtm-device-tablet):not(.movingUI):not(.waifuMode) #chat:has(.welcomePanel) {
+    height: calc(100dvh - var(--topBarBlockSize));
+    max-height: calc(100dvh - var(--topBarBlockSize));
+}
+
+@media screen and (max-width: 1000px) {
+    body.wtm-input:not(.movingUI):not(.waifuMode) #sheld,
+    body.wtm-input:not(.movingUI):not(.waifuMode) #chat:has(.welcomePanel) {
+        height: calc(100dvh - var(--topBarBlockSize));
+        max-height: calc(100dvh - var(--topBarBlockSize));
+    }
+
+    body.wtm-input #send_form {
+        border-radius: 0;
+    }
+}
+
+/* Square input corners where the panel meets the screen edge: a rounded screen clips them anyway. */
+body.wtm-input:is(.wtm-device-phone, .wtm-device-tablet) #send_form {
+    border-radius: 0;
+}
+
+/* No highlight on the input panel while typing (core recolours its border and adds an outline). */
+body.wtm-input:is(.wtm-device-phone, .wtm-device-tablet) #send_form:has(#send_textarea:focus-visible) {
+    border-color: var(--SmartThemeBorderColor);
+    outline: none;
+}
+
 /* Hide scrollbars on narrow screens: body.wtm-noscrollbars (scrolling itself still works) */
 @media screen and (max-width: 1000px) {
     body.wtm-noscrollbars,
@@ -153,6 +186,16 @@ body.wtm-menufit:not(.movingUI) #right-nav-panel {
 
 body.wtm-menufit:not(.movingUI) .drawer-content:not(.fillLeft):not(.fillRight) {
     max-height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize) - var(--wtm-formHeight, 0px));
+}
+
+/* iPhone/iPad: core's iOS-only block hangs drawers from the very top with a fixed 36px margin, below
+   the top bar (35px at the standard size) and not following it, so they ended inside the input.
+   Place them under the top bar as core does on Android. */
+@media screen and (max-width: 1000px) {
+    body.wtm-menufit:not(.movingUI) .drawer-content:not(.fillLeft):not(.fillRight) {
+        top: var(--topBarBlockSize);
+        margin-top: 0;
+    }
 }
 
 /* No menu animations: body.wtm-noanim */

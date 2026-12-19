@@ -40,9 +40,22 @@ function userAgent(engine, touch) {
 }
 
 /**
+ * Which real platform a run stands for: touch WebKit is an iPhone/iPad (every browser there is WebKit),
+ * touch Chromium is Android Chrome, touch Firefox is Firefox for Android.
+ */
+export function platformOf(engine, profileName) {
+    if (!PROFILES[profileName]?.touch) return 'desktop';
+    return engine === 'webkit' ? 'ios' : 'android';
+}
+
+/** The condition core's iOS-only block is served under on iOS runs (see openSession). */
+export const IOS_TEST_CONDITION = '--wtm-test-ios: 1';
+
+/**
  * Opens a logged-in page. streamlined: undefined keeps the operator's layout. Only official extensions
  * matter for conflicts, so the third-party Moonlit Echoes theme is always kept out of test sessions.
  */
+
 export async function openSession(engine, profileName, { streamlined, init } = {}) {
     const { WT_URL, WT_USER, WT_PASS } = process.env;
     if (!WT_URL || !WT_USER || !WT_PASS) throw new Error('Set WT_URL, WT_USER and WT_PASS');
@@ -64,6 +77,8 @@ export async function openSession(engine, profileName, { streamlined, init } = {
     await context.addInitScript(({ w, h, coarse }) => {
         Object.defineProperty(Screen.prototype, 'width', { get: () => w, configurable: true });
         Object.defineProperty(Screen.prototype, 'height', { get: () => h, configurable: true });
+        // A device keeps its orientation while the keyboard shrinks the page (the checks shrink the viewport).
+        if (window.ScreenOrientation) Object.defineProperty(ScreenOrientation.prototype, 'type', { get: () => (w > h ? 'landscape-primary' : 'portrait-primary'), configurable: true });
         const original = window.matchMedia.bind(window);
         window.matchMedia = (q) => {
             if (/\(\s*pointer\s*:\s*coarse\s*\)/.test(q)) return { ...original(q), matches: coarse, media: q, addEventListener() {}, removeEventListener() {} };
@@ -73,6 +88,17 @@ export async function openSession(engine, profileName, { streamlined, init } = {
     if (init) await context.addInitScript(init); // a scenario's own stubs, installed before the app loads
 
     await page.route(/MoonlitEchoesTheme/, r => r.abort());
+    if (platformOf(engine, profileName) === 'ios' && !process.env.WT_NO_IOS_BLOCK) { // WT_NO_IOS_BLOCK=1: diagnosis only
+        // Every iPhone/iPad browser applies core's iOS-only block, @supports (-webkit-touch-callout: none),
+        // which no test engine matches (Android browsers don't either). Serve mobile-styles.css with that
+        // condition swapped for one the engine matches, so iOS runs get those rules from page load, in
+        // core's own cascade order.
+        await page.route(/\/css\/mobile-styles\.css/, async (route) => {
+            const response = await route.fetch();
+            const css = await response.text();
+            await route.fulfill({ response, body: css.replace('@supports (-webkit-touch-callout: none)', `@supports (${IOS_TEST_CONDITION})`) });
+        });
+    }
     // Streamlined UI on or off in this browser only, by rewriting the settings the page receives.
     if (streamlined !== undefined) {
         await page.route('**/api/settings/get', async (route) => {
@@ -186,6 +212,10 @@ const TEST_TOUCHED = [
     ['power_user', 'timestamp_model_icon'],
     // The official Weyland QR startup turns its Mobile set on for phones/tablets and off for desktop.
     ['extension_settings', 'quickReplyV2', 'config', 'setList'],
+    // Core records which side drawers are open; checks open and close them.
+    ['accountStorage', 'NavOpened'],
+    ['accountStorage', 'LNavOpened'],
+    ['accountStorage', 'WINavOpened'],
 ];
 
 export function restoreSettings() {

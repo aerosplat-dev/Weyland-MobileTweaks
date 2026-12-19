@@ -440,3 +440,34 @@ scroll-container padding with (a).
   wider than the menu and caused the dead space under the activation bar. Compact mode resets it to
   fill the menu. Test engines never match that `@supports`, so the world-info check loads the block's
   rules from core's own `mobile-styles.css` on touch profiles.
+
+### 13. iPhone and Android parity (operator request, 2026-12-19)
+
+- Live checks stand for real platforms: touch WebKit = iPhone/iPad (served core's iOS-only
+  `@supports (-webkit-touch-callout: none)` block, condition rewritten so the engine matches it),
+  touch Chromium = Android Chrome, touch Firefox = Firefox for Android (neither gets the block). Every
+  run asserts its platform. The reported screen orientation follows the profile, as a device keeps it
+  while a keyboard shrinks the page.
+- **Menus fit the screen, iPhone/iPad:** the iOS block hangs drawers from the top with a fixed 36px
+  margin, not following the 35px top bar, so they ended inside the input; at `max-width: 1000px` menu
+  fit places them under the top bar as core does on Android.
+- **Centered top bar, iPad landscape:** the iOS block makes drawers screen-wide but anchors them inside
+  core's narrow centered holder, so without the feature they run past the right edge; the full-width
+  holder centers them. The check asserts the drawer is on screen, and unchanged whenever core's own
+  placement is.
+- **Chat keeper ordering:** core's #chat ResizeObserver can run after the keeper's and shift scrollTop
+  by the height change; the scroll event it fires during the settle frames restores the place (one
+  frame on a device, longer in headless engines, so the anchor check waits for the chat to settle).
+- **Nothing below the input (operator report).** Core sizes `#sheld` 1px short of the page bottom
+  (desktop drag "wiggle room"; the iOS block leaves the same 1px), showing a sliver of page background
+  under the input on both platforms. With the phone input layout at `max-width: 1000px` (not MovingUI,
+  not waifu mode) `#sheld` is `100dvh` minus the top bar. layout-input checks it.
+  Streamlined's home screen (no chat open, input hidden) sizes `#chat:has(.welcomePanel)` the same 1px
+  short; the extension mirrors that selector without the 1px (Streamlined untouched). boot checks it.
+- **Scope widened (iPad landscape run):** the bottom-sliver rules apply on phones and tablets in any
+  orientation (`wtm-device-phone`/`-tablet`) as well as at `max-width: 1000px`.
+- **Square input, no focus highlight (operator request).** With the phone input layout on phones and
+  tablets (and narrow windows for the corners), `#send_form` has `border-radius: 0` (core: `0 0 10px
+  10px`; rounded screens clip it anyway) and keeps its idle border while the textarea is focused
+  (core recolours the border and adds an outline). Desktop keeps core's look. The top bar has no
+  rounded corners (measured). layout-input checks both.

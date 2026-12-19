@@ -1,5 +1,6 @@
 // node test/live/check.mjs <engine> <scenario> [--profile=<name>] [--streamlined|--full]
-import { openSession, openLongChat, waitForApp, PROFILES, scratch } from './harness.mjs';
+import { MODULE_NAME, featureClasses, getSettings } from '../../lib/settings.js';
+import { openSession, openLongChat, waitForApp, PROFILES, scratch, IOS_TEST_CONDITION, platformOf } from './harness.mjs';
 
 const args = process.argv.slice(2);
 const [engine, scenario] = args.filter(a => !a.startsWith('--'));
@@ -8,6 +9,25 @@ const profile = flag('profile')?.split('=')[1] ?? 'phone-portrait';
 const streamlined = flag('streamlined') ? true : flag('full') ? false : undefined;
 
 const failures = [];
+/** Layout height with an on-screen keyboard open: it covers about 43% of any phone or tablet screen. */
+const keyboardLayoutHeight = (vp) => Math.round(vp.height * 0.57);
+/**
+ * Waits until #chat's scroll position holds still for 300ms (at most 3s). Headless engines draw frames
+ * slowly on heavy layouts, so the keeper's last correction (after core's own resize shift) can land
+ * hundreds of ms after a resize; on a device it lands one frame later.
+ */
+const chatSettled = (page) => page.evaluate(() => new Promise((resolve) => {
+    const chat = document.getElementById('chat');
+    let last = chat.scrollTop, still = performance.now();
+    const start = still;
+    const tick = () => {
+        const now = performance.now();
+        if (chat.scrollTop !== last) { last = chat.scrollTop; still = now; }
+        if (now - still >= 300 || now - start >= 3000) resolve();
+        else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+}));
 const expect = (cond, msg) => { if (!cond) failures.push(msg); };
 const setClass = (page, cls, on) => page.evaluate(([c, o]) => document.body.classList.toggle(c, o), [cls, on]);
 const shot = (page, name) => page.screenshot({ path: `${scratch}${name}-${engine}-${profile}-${streamlined ? 'sui' : 'full'}.png` });
@@ -54,8 +74,19 @@ export const scenarios = {
         const classes = await bodyClasses(page);
         const expectedDevice = PROFILES[profile].touch ? `wtm-device-${PROFILES[profile].touch}` : 'wtm-device-desktop';
         expect(classes.includes(expectedDevice), `device class ${expectedDevice} missing: ${classes}`);
-        expect(classes.filter(c => !c.startsWith('wtm-device-')).length === 8, `expected 8 feature classes: ${classes}`);
+        // Exactly the enabled features' classes (featureClasses, the same function the extension uses),
+        // plus the always-on model-icon thinking toggle.
+        const saved = await page.evaluate((name) => SillyTavern.getContext().extensionSettings[name], MODULE_NAME);
+        const expectedFeatures = [...featureClasses(getSettings({ [MODULE_NAME]: structuredClone(saved) })), 'wtm-thinkicon'].sort();
+        const actualFeatures = classes.filter(c => !c.startsWith('wtm-device-') && !c.startsWith('wtm-kb')).sort();
+        expect(JSON.stringify(actualFeatures) === JSON.stringify(expectedFeatures), `feature classes ${actualFeatures} vs enabled ${expectedFeatures}`);
         expect(env.panel, 'settings drawer missing');
+        // Home screen (no chat open; Streamlined hides the input there): nothing below the bottom panel.
+        const home = await page.evaluate(() => {
+            const shown = ['form_sheld', 'chat'].map(id => document.getElementById(id)).filter(e => e && e.getClientRects().length);
+            return { welcome: Boolean(document.querySelector('#chat .welcomePanel')), narrow: innerWidth <= 1000 || document.body.matches('.wtm-device-phone, .wtm-device-tablet'), gap: +(innerHeight - Math.max(...shown.map(e => e.getBoundingClientRect().bottom))).toFixed(2) };
+        });
+        if (home.welcome && home.narrow) expect(Math.abs(home.gap) <= 0.5, `home screen: ${home.gap}px of page background below the bottom panel`);
         if (streamlined !== undefined) expect(env.streamlined === streamlined, `layout is not ${streamlined ? 'Streamlined' : 'full'}`);
         await page.evaluate(() => { const b = document.getElementById('wtm-feature-topBar'); b.click(); });
         const off = await bodyClasses(page);
@@ -95,7 +126,13 @@ export const scenarios = {
         await setClass(page, 'wtm-topbar', false);
         const offRect = await drawerRect();
         await setClass(page, 'wtm-topbar', true);
-        expect(Math.abs(onRect[0] - offRect[0]) <= 1 && Math.abs(onRect[1] - offRect[1]) <= 1, `drawer moved: on ${onRect} off ${offRect}`);
+        // With the feature on the drawer is on screen. It matches core's placement whenever that is on
+        // screen too; on iPad landscape core's iOS block anchors a screen-wide drawer inside the narrow
+        // centered holder, pushing it past the right edge, and the full-width holder fixes that.
+        const vw = page.viewportSize().width;
+        const onScreen = (r) => r[0] >= -1 && r[0] + r[1] <= vw + 1;
+        expect(onScreen(onRect), `drawer off screen with the centered top bar: ${onRect} (screen ${vw})`);
+        if (onScreen(offRect)) expect(Math.abs(onRect[0] - offRect[0]) <= 1 && Math.abs(onRect[1] - offRect[1]) <= 1, `drawer moved: on ${onRect} off ${offRect}`);
         await page.click('#persona-management-button .drawer-toggle');
         await page.waitForTimeout(500);
 
@@ -131,12 +168,15 @@ export const scenarios = {
             const hit = document.elementFromPoint(send.left + send.width / 2, send.top + send.height / 2);
             return {
                 narrow: matchMedia('(max-width: 1000px)').matches,
+                touchDevice: document.body.matches('.wtm-device-phone, .wtm-device-tablet'),
                 nonQR: R('#nonQRFormItems'), ta: R('#send_textarea'), left: R('#leftSendForm'), right: R('#rightSendForm'), qr: R('#qr--bar'),
                 wrap: getComputedStyle(document.querySelector('#qr--bar > .qr--buttons')).flexWrap,
                 sendHit: Boolean(hit && hit.closest('#send_but')),
                 // The seam between the chat and the input: no gap, no border line.
                 icons: [...document.querySelectorAll('#leftSendForm > div, #rightSendForm > div')].filter(e => e.offsetParent).map(e => ({ id: e.id, font: parseFloat(getComputedStyle(e).fontSize), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) })),
                 qrBelow: document.getElementById('form_sheld').getBoundingClientRect().bottom - document.getElementById('qr--bar').getBoundingClientRect().bottom,
+                // Nothing below the input panel: the chat column and the input reach the bottom of the page.
+                bottomGap: { sheld: innerHeight - document.getElementById('sheld').getBoundingClientRect().bottom, form: innerHeight - document.getElementById('form_sheld').getBoundingClientRect().bottom },
                 seam: (() => { const c = document.getElementById('chat'); return { gap: document.getElementById('form_sheld').getBoundingClientRect().top - c.getBoundingClientRect().bottom, border: parseFloat(getComputedStyle(c).borderBottomWidth) }; })(),
             };
         });
@@ -157,6 +197,18 @@ export const scenarios = {
         }
         if (streamlined === false) expect(m.wrap === 'nowrap', `quick-reply-ext one-row rule lost: ${m.wrap}`);
         expect(m.sendHit, 'send button is covered');
+        // Square corners at the screen edge (a rounded screen clips them anyway), and no highlight while typing.
+        const look = () => page.evaluate(() => { const f = getComputedStyle(document.getElementById('send_form')); return { radii: [f.borderTopLeftRadius, f.borderTopRightRadius, f.borderBottomRightRadius, f.borderBottomLeftRadius].join(' '), border: f.borderTopColor, outline: f.outlineStyle === 'none' ? 'none' : `${f.outlineStyle} ${f.outlineWidth} ${f.outlineColor}` }; });
+        await page.evaluate(() => document.activeElement?.blur());
+        await page.waitForTimeout(200);
+        const idleLook = await look();
+        await page.focus('#send_textarea');
+        await page.waitForTimeout(200);
+        const focusLook = await look();
+        await page.evaluate(() => document.activeElement?.blur());
+        if (m.narrow || m.touchDevice) expect(idleLook.radii === '0px 0px 0px 0px', `input panel corners ${idleLook.radii}`);
+        if (m.touchDevice) expect(focusLook.border === idleLook.border && focusLook.outline === idleLook.outline, `input panel highlighted while typing: ${JSON.stringify(focusLook)} vs idle ${JSON.stringify(idleLook)}`);
+        if (m.narrow || m.touchDevice) expect(Math.abs(m.bottomGap.sheld) <= 0.5 && Math.abs(m.bottomGap.form) <= 0.5, `page background below the input: ${JSON.stringify(m.bottomGap)}`);
         expect(Math.abs(m.seam.gap) <= 0.5 && m.seam.border === 0, `seam above the input: gap ${m.seam.gap}, chat border ${m.seam.border}`);
         await shot(page, 'input');
         return m;
@@ -336,25 +388,6 @@ export const scenarios = {
     },
 
     async 'world-info'(page) {
-        // Real iPhones and iPads (every browser there is WebKit) also apply core's iOS-only block,
-        // @supports (-webkit-touch-callout: none), which test engines never match. On touch profiles
-        // load that block, read from core's own stylesheet, so the check sees what those devices see.
-        const ios = await page.evaluate(async () => {
-            if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return 'not touch';
-            const css = await (await fetch('/css/mobile-styles.css')).text();
-            const start = css.indexOf('@supports (-webkit-touch-callout: none)');
-            if (start < 0) return 'block not found';
-            let i = css.indexOf('{', start) + 1, depth = 1;
-            const from = i;
-            for (; i < css.length && depth; i++) { if (css[i] === '{') depth++; else if (css[i] === '}') depth--; }
-            const style = document.createElement('style');
-            style.id = 'wtm-test-ios-block';
-            style.textContent = css.slice(from, i - 1);
-            document.head.append(style);
-            return 'loaded';
-        });
-        if (ios === 'block not found') expect(false, "core's iOS block was not found in mobile-styles.css");
-        const iosLoaded = ios === 'loaded';
         await page.click('#WIDrawerIcon');
         await page.waitForTimeout(900);
         const read = () => page.evaluate(() => {
@@ -523,11 +556,11 @@ export const scenarios = {
         // Android keyboard model: focus the input, then the layout shrinks.
         const vp = page.viewportSize();
         await page.focus('#send_textarea');
-        await page.setViewportSize({ width: vp.width, height: 480 });
+        await page.setViewportSize({ width: vp.width, height: keyboardLayoutHeight(vp) });
         await page.waitForTimeout(600);
         out.kb = await page.evaluate(() => ({ open: document.body.classList.contains('wtm-kb-open'), vvh: document.documentElement.style.getPropertyValue('--wtm-vvh') }));
         expect(out.kb.open, 'wtm-kb-open not set with a shrunken layout and a focused field');
-        expect(out.kb.vvh === '480px', `--wtm-vvh ${out.kb.vvh}`);
+        expect(out.kb.vvh === `${keyboardLayoutHeight(vp)}px`, `--wtm-vvh ${out.kb.vvh}`);
         await page.click('#persona-management-button .drawer-toggle');
         await page.waitForTimeout(800);
         out.kbPersona = await drawerVsForm();
@@ -612,7 +645,7 @@ export const scenarios = {
     async 'edit-caret'(page) {
         await openLongChat(page);
         const vp = page.viewportSize();
-        const kb = Math.round(vp.height * 0.57); // layout height with an on-screen keyboard open
+        const kb = keyboardLayoutHeight(vp);
         // Opens the editor on the tallest of the last messages, its top 100px below the chat's top.
         // Core puts the caret at the end of the text.
         const openEditor = () => page.evaluate(async () => {
@@ -675,11 +708,13 @@ export const scenarios = {
         await page.waitForTimeout(500);
         const out = { before: await edge() };
         await page.focus('#send_textarea');
-        await page.setViewportSize({ width: vp.width, height: 480 });
+        await page.setViewportSize({ width: vp.width, height: keyboardLayoutHeight(vp) });
         await page.waitForTimeout(700);
+        await chatSettled(page);
         out.shrunk = await edge();
         await page.setViewportSize(vp);
         await page.waitForTimeout(700);
+        await chatSettled(page);
         out.restored = await edge();
         for (const k of ['shrunk', 'restored']) {
             expect(out[k].id === out.before.id && Math.abs(out[k].into - out.before.into) <= 4,
@@ -692,9 +727,10 @@ export const scenarios = {
         await openLongChat(page);
         const vp = page.viewportSize();
         await page.focus('#send_textarea');
-        await page.setViewportSize({ width: vp.width, height: 480 });
+        await page.setViewportSize({ width: vp.width, height: keyboardLayoutHeight(vp) });
         await page.evaluate(() => { const c = document.getElementById('chat'); c.scrollTop = c.scrollHeight; });
         await page.waitForTimeout(600);
+        await chatSettled(page); // the keeper's settling after the keyboard resize is over before content grows
         const state = () => page.evaluate(() => { const c = document.getElementById('chat'); return { top: c.scrollTop, max: c.scrollHeight - c.clientHeight }; });
         const out = { start: await state() };
         // Model streamed text: grow the last message, then scroll the way core's auto-scroll does.
@@ -767,8 +803,8 @@ export const scenarios = {
             await page.evaluate(([id, d]) => { document.getElementById(id).closest('.drawer-content').scrollTop += d; }, [fieldId, pre.bottom - (pre.viewBottom - 40)]);
             await page.waitForTimeout(300);
             out.before = await caretInfo();
-            expect(out.before.bottom > 480 - 34, `setup: caret line at ${out.before.bottom} would not be covered by the keyboard`);
-            await page.setViewportSize({ width: vp.width, height: 480 });
+            expect(out.before.bottom > keyboardLayoutHeight(vp) - 34, `setup: caret line at ${out.before.bottom} would not be covered by the keyboard`);
+            await page.setViewportSize({ width: vp.width, height: keyboardLayoutHeight(vp) });
             await page.waitForTimeout(900);
             out.open = await caretInfo();
             expect(out.open.kb, 'keyboard not detected after shrinking the viewport');
@@ -957,6 +993,9 @@ scenarios['ios-slide'].init = () => {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
     const { browser, page } = await openSession(engine, profile, { streamlined, init: scenarios[scenario]?.init });
+    const platform = platformOf(engine, profile);
+    const iosBlock = await page.evaluate((cond) => [...document.styleSheets].some(sh => { try { return [...sh.cssRules].some(r => r.conditionText === `(${cond})`); } catch { return false; } }), IOS_TEST_CONDITION);
+    if (!process.env.WT_NO_IOS_BLOCK) expect(iosBlock === (platform === 'ios'), `${platform} run ${iosBlock ? 'has' : 'lacks'} core's iOS-only block`);
     let result;
     try {
         if (!scenarios[scenario]) throw new Error(`Unknown scenario ${scenario}`);
@@ -964,6 +1003,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     } finally {
         await browser.close();
     }
-    console.log(JSON.stringify({ engine, scenario, profile, streamlined, ok: failures.length === 0, failures, result }));
+    console.log(JSON.stringify({ engine, platform, scenario, profile, streamlined, ok: failures.length === 0, failures, result }));
     process.exitCode = failures.length ? 1 : 0;
 }
