@@ -115,6 +115,61 @@ export const scenarios = {
         await shot(page, 'input');
         return m;
     },
+
+    async 'menu-fit'(page) {
+        await openLongChat(page);
+        const out = {};
+        const drawerVsForm = () => page.evaluate(() => {
+            const d = document.querySelector('#persona-management-button .drawer-content').getBoundingClientRect();
+            const f = document.getElementById('form_sheld').getBoundingClientRect();
+            return { drawerBottom: d.bottom, formTop: f.top, drawerH: d.height };
+        });
+        await page.click('#persona-management-button .drawer-toggle');
+        await page.waitForTimeout(800);
+        out.persona = await drawerVsForm();
+        expect(out.persona.drawerH > 50, 'persona drawer did not open');
+        expect(out.persona.drawerBottom <= out.persona.formTop + 2, `drawer bottom ${out.persona.drawerBottom} below input top ${out.persona.formTop}`);
+        await page.click('#persona-management-button .drawer-toggle');
+        await page.waitForTimeout(600);
+
+        await page.click('#rightNavDrawerIcon');
+        await page.waitForTimeout(800);
+        out.side = await page.evaluate(() => {
+            const p = document.getElementById('right-nav-panel').getBoundingClientRect();
+            const top = parseFloat(getComputedStyle(document.body).getPropertyValue('--topBarBlockSize')) || document.getElementById('top-bar').getBoundingClientRect().height;
+            return { h: p.height, expected: window.innerHeight - top, movingUI: document.body.classList.contains('movingUI') };
+        });
+        if (!out.side.movingUI) expect(Math.abs(out.side.h - out.side.expected) <= 3, `side panel ${out.side.h}px, expected ${out.side.expected}px`);
+        await page.click('#rightNavDrawerIcon');
+        await page.waitForTimeout(600);
+
+        // Android keyboard model: focus the input, then the layout shrinks.
+        const vp = page.viewportSize();
+        await page.focus('#send_textarea');
+        await page.setViewportSize({ width: vp.width, height: 480 });
+        await page.waitForTimeout(600);
+        out.kb = await page.evaluate(() => ({ open: document.body.classList.contains('wtm-kb-open'), vvh: document.documentElement.style.getPropertyValue('--wtm-vvh') }));
+        expect(out.kb.open, 'wtm-kb-open not set with a shrunken layout and a focused field');
+        expect(out.kb.vvh === '480px', `--wtm-vvh ${out.kb.vvh}`);
+        await page.click('#persona-management-button .drawer-toggle');
+        await page.waitForTimeout(800);
+        out.kbPersona = await drawerVsForm();
+        expect(out.kbPersona.drawerBottom <= out.kbPersona.formTop + 2, `with keyboard: drawer bottom ${out.kbPersona.drawerBottom} below input top ${out.kbPersona.formTop}`);
+        await page.click('#persona-management-button .drawer-toggle');
+        await page.setViewportSize(vp);
+        await page.waitForTimeout(600);
+
+        // Residue: both tracker users off means no inline variables and no class.
+        await page.evaluate(() => { document.getElementById('wtm-feature-menuFit').click(); document.getElementById('wtm-feature-keyboard').click(); });
+        out.residue = await page.evaluate(() => ({ style: document.documentElement.getAttribute('style') ?? '', kb: document.body.classList.contains('wtm-kb-open') }));
+        expect(!/--wtm-/.test(out.residue.style), `inline vars left behind: ${out.residue.style}`);
+        expect(!out.residue.kb, 'wtm-kb-open left behind');
+        await page.evaluate(() => { document.getElementById('wtm-feature-menuFit').click(); document.getElementById('wtm-feature-keyboard').click(); });
+        out.back = await page.evaluate(() => /--wtm-vvh/.test(document.documentElement.getAttribute('style') ?? ''));
+        expect(out.back, 'tracker did not restart');
+        await page.waitForTimeout(2500);
+        return out;
+    },
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {

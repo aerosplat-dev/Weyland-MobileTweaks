@@ -118,7 +118,21 @@ body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
     }
 }
 
-/* Menus fit the screen: body.wtm-menufit */
+/* Menus fit the screen: body.wtm-menufit (not with MovingUI, which sizes panels itself)
+   Side panels take the full height below the top bar; top-bar menus stop above the input area,
+   using the visible height so an open keyboard is accounted for. */
+body.wtm-menufit:not(.movingUI) .fillLeft,
+body.wtm-menufit:not(.movingUI) .fillRight,
+body.wtm-menufit:not(.movingUI) #left-nav-panel,
+body.wtm-menufit:not(.movingUI) #right-nav-panel {
+    height: calc(100dvh - var(--topBarBlockSize));
+    min-height: calc(100dvh - var(--topBarBlockSize));
+    max-height: calc(100dvh - var(--topBarBlockSize));
+}
+
+body.wtm-menufit:not(.movingUI) .drawer-content:not(.fillLeft):not(.fillRight) {
+    max-height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize) - var(--wtm-formHeight, 0px));
+}
 
 /* No menu animations: body.wtm-noanim */
 body.wtm-noanim .drawer-content,

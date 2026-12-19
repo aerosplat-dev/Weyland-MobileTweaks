@@ -90,7 +90,19 @@ export async function openSession(engine, profileName, { moonlit = false, stream
         try { return window.SillyTavern?.getContext?.()?.characters?.length > 0 && Boolean(document.querySelector('#send_textarea')); } catch { return false; }
     }, null, { timeout: 120000 });
     await page.waitForTimeout(2500);
+    await dismissPopups(page);
     return { browser, context, page };
+}
+
+/** Startup sometimes opens a core popup (QuickReply prompts and similar); log its text and close it. */
+export async function dismissPopups(page) {
+    for (let i = 0; i < 3; i++) {
+        const texts = await page.evaluate(() => [...document.querySelectorAll('dialog.popup[open]')].map(d => d.innerText.replace(/\s+/g, ' ').slice(0, 160)));
+        if (!texts.length) return;
+        console.error(`[popup dismissed] ${texts.join(' | ')}`);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(500);
+    }
 }
 
 /** Makes sure a chat with at least `min` messages is open, via core's own character selection. */
@@ -104,6 +116,7 @@ export async function openLongChat(page, min = 13) {
     });
     await page.waitForFunction(m => document.querySelectorAll('#chat .mes').length >= m, min, { timeout: 60000 });
     await page.waitForTimeout(1500);
+    await dismissPopups(page);
 }
 
 export function backupSettings() {
