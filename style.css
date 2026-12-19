@@ -19,26 +19,24 @@ body.wtm-textsize #wtm-text-size-block .wtm-text-size-moonlit {
 
 /* Keyboard and scroll fixes: body.wtm-keyboard */
 
-/* Centered top bar: body.wtm-topbar
-   The holder spans the page (instead of --sheldWidth) and the icons keep their natural width,
-   grouped in the middle with a fixed gap. Drawers stay centered: they are positioned with
+/* Centered top bar: body.wtm-topbar (Moonlit Echoes' arrangement)
+   The holder spans the page (core uses --sheldWidth on wide screens; on phones core pins it to the
+   screen at 100dvw, which width: 100% keeps), and its buttons sit in the middle at their
+   natural width. Spacing comes from padding on each menu button, as Moonlit does: 0.8% of the width
+   on wide screens, 5px on phones. Icons are 1.45x (wide) and 1.5x (phones) the base font size,
+   written relative to core's --topBarIconSize (2x the base font, resolved at the root) so they
+   don't follow the text size setting. Drawers stay centered on the page: core positions them with
    margin: 0 auto inside the full-width holder. */
-body.wtm-topbar {
-    --wtm-topbar-gap: 12px;
-}
-
 body.wtm-topbar #top-settings-holder {
-    width: auto;
+    width: 100%;
     justify-content: center;
-    gap: var(--wtm-topbar-gap);
 }
 
-/* Streamlined UI keeps #logo_block in the bar at zero width (for its drawer); cancel its extra gap. */
-body.wtm-topbar.streamlined-ui #top-settings-holder > #logo_block {
-    margin-inline-end: calc(-1 * var(--wtm-topbar-gap));
+body.wtm-topbar #top-settings-holder > .drawer {
+    width: auto;
+    padding: 0 0.8%;
 }
 
-body.wtm-topbar #top-settings-holder > .drawer,
 body.wtm-topbar #top-settings-holder > #option_close_chat.home_button,
 body.wtm-topbar #top-settings-holder > #external_import_button,
 body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
@@ -46,9 +44,23 @@ body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
     flex: 0 0 auto;
 }
 
+body.wtm-topbar #top-settings-holder .drawer-icon {
+    display: inline-flex;
+    height: 100%;
+    font-size: calc(var(--topBarIconSize) * 0.725);
+}
+
 @media screen and (max-width: 1000px) {
-    body.wtm-topbar {
-        --wtm-topbar-gap: 6px;
+    body.wtm-topbar #top-settings-holder > .drawer {
+        padding: 0 5px;
+    }
+
+    body.wtm-topbar #top-settings-holder .drawer-icon {
+        font-size: calc(var(--topBarIconSize) * 0.75);
+    }
+
+    body.wtm-topbar #top-settings-holder .drawer-icon.fa-fw {
+        width: unset;
     }
 }
 

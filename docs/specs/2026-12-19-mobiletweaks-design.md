@@ -193,13 +193,13 @@ Mechanism (direction; details are the builder's):
      Firefox lacks `field-sizing`, so core's observer is inactive there and nothing compensates.
   Together the view lands on the last lines of the message being edited, which is what the
   operator sees. Moonlit made no difference.
-- **Fix for editing: hold the edited message where it was.** When the user taps a message's edit
-  button, record (in a capture-phase listener, before core's handler runs) that message's top
-  edge position on screen. After core opens and focuses the editor, and through the keyboard
-  resize that follows, put the message's top edge back at that screen position, overriding both
-  the native caret scroll and core's bottom-edge shift. The hold ends as soon as the user touches,
-  scrolls or types, or after a short time limit. Core's own behavior (caret at the end) is not
-  changed; when the user types at the end, the browser revealing the caret is expected.
+- **Fix for editing: keep the caret line above the keyboard, the same rule as every other field
+  (operator ruling 2026-12-19, replacing an earlier "hold the message where it was" fix that left
+  the caret of a long message under the keyboard).** While a field inside `#chat` has focus, a
+  `#chat` size change (keyboard opening, core's bottom-edge shift, the iOS page-slide fix) is
+  answered by revealing that field's caret line with the smallest scroll, instead of restoring the
+  reading anchor below. Core's own behavior (caret at the end) is not changed. One caret keeper
+  serves chat edit boxes and menu fields alike (5.4).
 - Keep an up-to-date **chat anchor** from `#chat` scroll events: whether the view is at the
   bottom, plus the message element at the bottom edge and its offset. On a `#chat` size change
   (`ResizeObserver`), restore from the anchor by computing the **absolute** `scrollTop` (never by
@@ -331,5 +331,6 @@ scroll-container padding with (a).
 - iOS page-slide fix stands down when focus is outside SillyTavern's own UI, so WeyPhone keeps
   today's behavior.
 - Chat anchor restores an absolute position. The edit jump was diagnosed (5.3) and is fixed by
-  holding the edited message in place rather than by changing core's caret placement.
+  keeping the edit box's caret line visible, the same caret keeper as menu fields (operator, after
+  trying the earlier hold-in-place fix on a device), not by changing core's caret placement.
 - Text size applies on `<body>`, not `<html>`, so controls keep their size without a pin list.

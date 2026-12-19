@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AT_BOTTOM_EPS, REVEAL_MARGIN_PX, captureAnchor, anchorScrollTop, holdScrollTop, revealDelta } from '../lib/scrollMath.js';
+import { AT_BOTTOM_EPS, REVEAL_MARGIN_PX, captureAnchor, anchorScrollTop, revealDelta, placeFieldDelta } from '../lib/scrollMath.js';
 
 const items = [{ id: '0', top: 0 }, { id: '1', top: 300 }, { id: '2', top: 600 }, { id: '3', top: 900 }];
 const tops = { 0: 0, 1: 300, 2: 600, 3: 900 };
@@ -37,14 +37,7 @@ test('anchorScrollTop returns null for a removed message', () => {
     assert.equal(anchorScrollTop({ atBottom: false, id: '9', offset: 10 }, { clientHeight: 100, scrollHeight: 1200, topOf: () => null }), null);
 });
 
-test('holdScrollTop keeps the item at its screen offset', () => {
-    assert.equal(holdScrollTop({ itemTop: 2000, screenOffset: 120, clientHeight: 400, scrollHeight: 5000 }), 1880);
-});
 
-test('holdScrollTop clamps', () => {
-    assert.equal(holdScrollTop({ itemTop: 50, screenOffset: 120, clientHeight: 400, scrollHeight: 5000 }), 0);
-    assert.equal(holdScrollTop({ itemTop: 4900, screenOffset: 0, clientHeight: 400, scrollHeight: 5000 }), 4600);
-});
 
 const view = { viewTop: 0, viewBottom: 480, margin: 24 };
 
@@ -55,3 +48,21 @@ test('revealDelta scrolls up for a target under the keyboard', () => assert.equa
 test('revealDelta scrolls down for a target above', () => assert.equal(revealDelta({ top: -50, bottom: -26, ...view }), -74));
 test('revealDelta aligns the bottom of a tall target', () => assert.equal(revealDelta({ top: 0, bottom: 900, ...view }), 444));
 test('revealDelta respects a view that starts lower (panned visual viewport)', () => assert.equal(revealDelta({ top: 150, bottom: 174, viewTop: 200, viewBottom: 680, margin: 24 }), -74));
+
+const field = { viewTop: 35, viewBottom: 369, margin: 24 };
+test('placeFieldDelta is 0 when the caret and the whole field are visible', () => {
+    assert.equal(placeFieldDelta({ fieldTop: 100, caretTop: 200, caretBottom: 220, ...field }), 0);
+});
+test('placeFieldDelta pulls a field pushed off the top back down, caret staying above the keyboard', () => {
+    // Core shifted the chat: caret above the view, field top far above. Caret ends at the bottom margin.
+    assert.equal(placeFieldDelta({ fieldTop: -596, caretTop: -256, caretBottom: -236, ...field }), -581);
+});
+test('placeFieldDelta brings the whole field into view when it fits', () => {
+    assert.equal(placeFieldDelta({ fieldTop: -100, caretTop: 60, caretBottom: 80, ...field }), -135);
+});
+test('placeFieldDelta keeps a caret under the keyboard revealed at the bottom margin', () => {
+    assert.equal(placeFieldDelta({ fieldTop: 300, caretTop: 600, caretBottom: 620, ...field }), 275);
+});
+test('placeFieldDelta never scrolls the field top below the view top', () => {
+    assert.equal(placeFieldDelta({ fieldTop: 20, caretTop: 50, caretBottom: 70, ...field }), -15);
+});

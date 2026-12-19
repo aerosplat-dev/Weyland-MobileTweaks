@@ -100,8 +100,8 @@ features.keyboard = {
     start() {
         const viewport = acquireTracker();
         const chat = document.getElementById('chat');
-        if (chat) chatKeeper = createChatKeeper({ win: window, doc: document, chat, tracker: viewport });
-        caretKeeper = createCaretKeeper({ win: window, doc: document, tracker: viewport, isHolding: () => chatKeeper?.isHolding() ?? false });
+        caretKeeper = createCaretKeeper({ win: window, doc: document, tracker: viewport });
+        if (chat) chatKeeper = createChatKeeper({ win: window, doc: document, chat, revealCaretIn: (el) => caretKeeper?.revealIn(el) ?? false });
         pageSlideGuard = createPageSlideGuard({ win: window, doc: document, tracker: viewport });
     },
     stop() {

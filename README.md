@@ -13,7 +13,7 @@ by default.
 | Switch | What it does |
 |---|---|
 | **Text size per device** | Replaces the Font Scale slider with a text size in pixels, saved separately on each device (see below). |
-| **Keyboard and scroll fixes** | Keeps your place in the chat when the keyboard opens or closes, keeps a message you start editing where it was, keeps the line you are typing on above the keyboard in menus and forms, and on iPhone and iPad stops the whole page from sliding up when you type in the chat or a menu. |
+| **Keyboard and scroll fixes** | Keeps your place in the chat when the keyboard opens or closes, keeps the line you are typing on just above the keyboard (when editing a message as well as in menus and forms), and on iPhone and iPad stops the whole page from sliding up when you type in the chat or a menu. |
 | **Centered top bar** | Groups the top-bar buttons in the middle with even gaps instead of spreading them across the full width. |
 | **Phone input layout** | On narrow screens, gives the message box the full width with its buttons on a row underneath, and puts the Quick Reply bar below it. |
 | **Hide scrollbars on narrow screens** | Hides scrollbars on phones and small tablets. Scrolling works as before. |

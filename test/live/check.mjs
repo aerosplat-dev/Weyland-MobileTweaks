@@ -13,6 +13,38 @@ const expect = (cond, msg) => { if (!cond) failures.push(msg); };
 const setClass = (page, cls, on) => page.evaluate(([c, o]) => document.body.classList.toggle(c, o), [cls, on]);
 const shot = (page, name) => page.screenshot({ path: `${scratch}${name}-${engine}-${profile}-${streamlined ? 'sui' : 'full'}.png` });
 const bodyClasses = (page) => page.evaluate(() => [...document.body.classList].filter(c => c.startsWith('wtm-')));
+/**
+ * The focused textarea's caret line (measured with a hidden copy of it) and the area where it can be
+ * seen: the visual viewport cut down to its nearest scrolling ancestor's box.
+ */
+const caretLine = (page) => page.evaluate(() => {
+    const el = document.activeElement;
+    if (!(el instanceof HTMLTextAreaElement)) return null;
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const m = document.createElement('div');
+    for (const p of ['boxSizing', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'wordSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle']) m.style[p] = cs[p];
+    Object.assign(m.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', boxSizing: 'content-box', width: (el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) + 'px', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
+    m.textContent = el.value.slice(0, el.selectionEnd);
+    const s = document.createElement('span');
+    s.textContent = '\u200b';
+    m.append(s);
+    document.body.append(m);
+    const top = r.top + parseFloat(cs.borderTopWidth) + s.offsetTop - el.scrollTop;
+    const bottom = top + s.offsetHeight;
+    m.remove();
+    let sc = el.parentElement;
+    while (sc && sc !== document.body && !(/(auto|scroll)/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight + 1)) sc = sc.parentElement;
+    const vv = window.visualViewport;
+    let viewTop = vv?.offsetTop ?? 0;
+    let viewBottom = viewTop + (vv?.height ?? innerHeight);
+    if (sc && sc !== document.body) {
+        const b = sc.getBoundingClientRect();
+        viewTop = Math.max(viewTop, b.top + sc.clientTop);
+        viewBottom = Math.min(viewBottom, b.top + sc.clientTop + sc.clientHeight);
+    }
+    return { fieldTop: Math.round(r.top), top: Math.round(top), bottom: Math.round(bottom), viewTop: Math.round(viewTop), viewBottom: Math.round(viewBottom), scroller: sc?.id || sc?.className?.split(' ')[0], scrollTop: Math.round(sc?.scrollTop ?? 0), kb: document.body.classList.contains('wtm-kb-open') };
+});
 
 export const scenarios = {
     async boot(page) {
@@ -42,13 +74,17 @@ export const scenarios = {
             const h = holder.getBoundingClientRect();
             const items = [...holder.children].filter(e => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none')
                 .map(e => ({ id: e.id || e.className, r: e.getBoundingClientRect() })).sort((a, b) => a.r.left - b.r.left);
-            const gaps = items.slice(1).map((it, i) => Math.round((it.r.left - items[i].r.right) * 10) / 10);
+            // Spacing between neighbouring menu icons (drawers carry Moonlit-style padding, so their boxes touch).
+            const icons = [...holder.querySelectorAll(':scope > .drawer .drawer-icon')].map(i => i.getBoundingClientRect()).filter(r => r.width > 0).sort((a, b) => a.left - b.left);
+            const iconGaps = icons.slice(1).map((r, i) => Math.round(r.left - icons[i].right));
             const rows = new Set(items.map(it => Math.round((it.r.top + it.r.bottom) / 2 / 4)));
-            return { ids: items.map(i => i.id), gaps, left: items[0].r.left - h.left, right: h.right - items.at(-1).r.right, rows: rows.size };
+            // Centered on the screen, not just inside the holder.
+            return { ids: items.map(i => i.id), iconGaps, holder: [Math.round(h.left), Math.round(h.width)], vw: document.documentElement.clientWidth, left: Math.round(items[0].r.left), right: Math.round(document.documentElement.clientWidth - items.at(-1).r.right), rows: rows.size };
         });
         const tb = await topBar();
-        expect(Math.max(...tb.gaps) - Math.min(...tb.gaps) <= 1, `unequal gaps ${tb.gaps}`);
-        expect(Math.abs(tb.left - tb.right) <= 2, `not centered: left ${tb.left} right ${tb.right}`);
+        expect(tb.holder[0] <= 1 && tb.holder[1] >= tb.vw - 1, `top bar does not span the screen: ${tb.holder} of ${tb.vw}`);
+        expect(Math.abs(tb.left - tb.right) <= 3, `not centered on screen: left ${tb.left} right ${tb.right}`);
+        expect(Math.min(...tb.iconGaps) >= 6, `icons too tight: ${tb.iconGaps}`);
         expect(tb.rows === 1, `top bar items on ${tb.rows} rows`);
         await shot(page, 'top');
 
@@ -236,52 +272,54 @@ export const scenarios = {
         return out;
     },
 
-    async 'edit-hold'(page) {
+    async 'edit-caret'(page) {
         await openLongChat(page);
         const vp = page.viewportSize();
+        const kb = Math.round(vp.height * 0.57); // layout height with an on-screen keyboard open
         // Opens the editor on the tallest of the last messages, its top 100px below the chat's top.
+        // Core puts the caret at the end of the text.
         const openEditor = () => page.evaluate(async () => {
             const chat = document.getElementById('chat');
             const mes = [...chat.querySelectorAll('.mes[mesid]')].slice(-12, -1);
             const target = mes.reduce((a, b) => (b.offsetHeight > a.offsetHeight ? b : a));
-            const offset = () => target.getBoundingClientRect().top - chat.getBoundingClientRect().top;
-            chat.scrollTop += offset() - 100;
+            chat.scrollTop += target.getBoundingClientRect().top - chat.getBoundingClientRect().top - 100;
             await new Promise(r => setTimeout(r, 400));
-            window.__wtmTarget = target.getAttribute('mesid');
-            const before = offset();
             target.querySelector('.mes_edit').click();
-            return { mesid: window.__wtmTarget, before, height: target.offsetHeight };
-        });
-        const offsetNow = () => page.evaluate(() => {
-            const chat = document.getElementById('chat');
-            const t = chat.querySelector(`.mes[mesid="${window.__wtmTarget}"]`);
-            return t.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+            await new Promise(r => setTimeout(r, 300));
+            const ta = document.activeElement;
+            return { mesid: target.getAttribute('mesid'), height: target.offsetHeight, focused: ta?.tagName, caretAtEnd: ta?.selectionEnd === ta?.value?.length };
         });
         const cancel = () => page.evaluate(() => document.querySelector('#chat .mes_edit_cancel')?.click());
+        const run = async (label) => {
+            const r = await openEditor();
+            await page.waitForTimeout(400);
+            r.opened = await caretLine(page);
+            await page.setViewportSize({ width: vp.width, height: kb });
+            await page.waitForTimeout(700);
+            r.keyboard = await caretLine(page);
+            await page.keyboard.type('x');
+            await page.waitForTimeout(400);
+            r.typed = await caretLine(page);
+            await cancel();
+            await page.setViewportSize(vp);
+            await page.waitForTimeout(800);
+            return r;
+        };
+        const visible = (c) => c && c.bottom <= c.viewBottom - 24 + 4 && c.top >= c.viewTop - 4;
+        // The field is not pushed off the top while there is room below the caret.
+        const notPushedUp = (c) => c && (c.fieldTop >= c.viewTop - 2 || c.bottom >= c.viewBottom - 24 - 4);
 
-        const out = { on: await openEditor() };
-        await page.waitForTimeout(600);
-        out.on.afterFocus = await offsetNow();
-        await page.setViewportSize({ width: vp.width, height: 480 });
-        await page.waitForTimeout(600);
-        out.on.afterResize = await offsetNow();
-        expect(Math.abs(out.on.afterFocus - out.on.before) <= 4, `edit box moved on open: ${out.on.before} -> ${out.on.afterFocus}`);
-        expect(Math.abs(out.on.afterResize - out.on.before) <= 4, `edit box moved on keyboard: ${out.on.before} -> ${out.on.afterResize}`);
-        await cancel();
-        await page.setViewportSize(vp);
-        await page.waitForTimeout(800);
+        const out = { on: await run('on') };
+        expect(out.on.focused === 'TEXTAREA' && out.on.caretAtEnd, `editor did not open with the caret at the end: ${JSON.stringify(out.on)}`);
+        expect(visible(out.on.keyboard), `caret hidden after the keyboard opened: ${JSON.stringify(out.on.keyboard)}`);
+        expect(visible(out.on.typed), `caret hidden after typing: ${JSON.stringify(out.on.typed)}`);
+        expect(notPushedUp(out.on.keyboard), `edit box pushed off the top with room under the caret: ${JSON.stringify(out.on.keyboard)}`);
+        expect(notPushedUp(out.on.typed), `edit box pushed off the top after typing: ${JSON.stringify(out.on.typed)}`);
 
         // Same steps with the feature off, to show the check can fail (core + browser behavior).
         await page.evaluate(() => document.getElementById('wtm-feature-keyboard').click());
-        out.off = await openEditor();
-        await page.waitForTimeout(600);
-        out.off.afterFocus = await offsetNow();
-        await page.setViewportSize({ width: vp.width, height: 480 });
-        await page.waitForTimeout(600);
-        out.off.afterResize = await offsetNow();
-        out.off.reproducesJump = Math.abs(out.off.afterResize - out.off.before) > 50;
-        await cancel();
-        await page.setViewportSize(vp);
+        out.off = await run('off');
+        out.off.caretHidden = !visible(out.off.keyboard);
         await page.evaluate(() => document.getElementById('wtm-feature-keyboard').click());
         await page.waitForTimeout(2500);
         return out;
