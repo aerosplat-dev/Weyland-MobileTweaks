@@ -1,4 +1,6 @@
 // Live Playwright harness. Run by the controller only; credentials come from WT_URL, WT_USER, WT_PASS.
+// WT_TEST_CHARACTER names the one character (avatar file, e.g. "Name.png") whose chat tests may open;
+// the operator chooses it. Opening a chat re-saves it and adds a backup, so no other chat is ever opened.
 import { createRequire } from 'node:module';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -118,19 +120,21 @@ export async function dismissPopups(page, depth = 0) {
     }
 }
 
-/** Makes sure Eve's chat (at least `min` messages) is open, via core's own character selection. */
+/** Makes sure the WT_TEST_CHARACTER chat (at least `min` messages) is open, via core's own character selection. */
 export async function openLongChat(page, min = 13) {
+    const avatar = process.env.WT_TEST_CHARACTER;
+    if (!avatar) throw new Error('Set WT_TEST_CHARACTER to the avatar file of the chat tests may open');
     const count = () => page.evaluate(() => document.querySelectorAll('#chat .mes').length);
     if (await count() >= min) return;
-    // Eve's chat is the only real chat the operator allows tests to open (2026-12-19). Never fall back to another.
-    const found = await page.evaluate(async () => {
+    // Never fall back to another chat.
+    const found = await page.evaluate(async (wanted) => {
         const c = SillyTavern.getContext();
-        const idx = c.characters.findIndex(ch => ch.avatar === 'Eve.png');
+        const idx = c.characters.findIndex(ch => ch.avatar === wanted);
         if (idx < 0) return false;
         await c.selectCharacterById(String(idx));
         return true;
-    });
-    if (!found) throw new Error('Eve.png not found; refusing to open any other chat');
+    }, avatar);
+    if (!found) throw new Error(`${avatar} not found; refusing to open any other chat`);
     await page.waitForFunction(m => document.querySelectorAll('#chat .mes').length >= m, min, { timeout: 60000 });
     await page.waitForTimeout(1500);
     await dismissPopups(page);

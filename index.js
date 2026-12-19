@@ -2,6 +2,7 @@ import { MODULE_NAME, FEATURES, getSettings } from './lib/settings.js';
 import { classifyDevice } from './lib/device.js';
 import { mountSettingsPanel } from './lib/ui/settingsPanel.js';
 import { createViewportTracker } from './lib/runtime/viewport.js';
+import { createChatKeeper } from './lib/runtime/chatKeeper.js';
 import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, readTextSize, writeTextSize, clearTextSize } from './lib/textSize.js';
 import { mountTextSizeControl } from './lib/ui/textSizeControl.js';
 
@@ -89,7 +90,20 @@ features.textSize = {
     },
 };
 eventSource.on(eventTypes.SETTINGS_UPDATED, () => textSizeControl?.setMoonlitActive(moonlitActive()));
-features.keyboard = { start: acquireTracker, stop: releaseTracker };
+// Keyboard and scroll fixes: the chat keeper (and, in later tasks, the caret keeper and page-slide guard).
+let chatKeeper = null;
+features.keyboard = {
+    start() {
+        const viewport = acquireTracker();
+        const chat = document.getElementById('chat');
+        if (chat) chatKeeper = createChatKeeper({ win: window, doc: document, chat, tracker: viewport });
+    },
+    stop() {
+        chatKeeper?.destroy();
+        chatKeeper = null;
+        releaseTracker();
+    },
+};
 
 function detectDevice() {
     return classifyDevice({
