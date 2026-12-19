@@ -198,6 +198,14 @@ body.wtm-menufit:not(.movingUI) .drawer-content:not(.fillLeft):not(.fillRight) {
     }
 }
 
+/* Phones and tablets: the side panels start under the top bar at every width. Wider than 1000px core
+   hangs them from the very top, and its iOS-only block stretches them across the screen there (iPad
+   landscape), covering the top bar and the button that closes them. */
+body.wtm-menufit:is(.wtm-device-phone, .wtm-device-tablet):not(.movingUI) :is(#left-nav-panel, #right-nav-panel) {
+    top: var(--topBarBlockSize);
+    margin-top: 0;
+}
+
 /* No menu animations: body.wtm-noanim */
 body.wtm-noanim .drawer-content,
 body.wtm-noanim .fillLeft,

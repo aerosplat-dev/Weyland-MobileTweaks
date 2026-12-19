@@ -568,19 +568,27 @@ export const scenarios = {
         await page.click('#persona-management-button .drawer-toggle');
         await page.waitForTimeout(600);
 
-        await page.click('#rightNavDrawerIcon');
-        await page.waitForTimeout(800);
-        out.side = await page.evaluate(() => {
-            const p = document.getElementById('right-nav-panel').getBoundingClientRect();
-            const top = parseFloat(getComputedStyle(document.body).getPropertyValue('--topBarBlockSize')) || document.getElementById('top-bar').getBoundingClientRect().height;
-            return { h: p.height, expected: window.innerHeight - top, movingUI: document.body.classList.contains('movingUI') };
-        });
-        if (!out.side.movingUI) expect(Math.abs(out.side.h - out.side.expected) <= 3, `side panel ${out.side.h}px, expected ${out.side.expected}px`);
-        // The open panel must leave its own top-bar button free to close it.
-        out.sideButtonFree = await page.evaluate(() => { const r = document.getElementById('rightNavDrawerIcon').getBoundingClientRect(); return Boolean(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#rightNavDrawerIcon')); });
-        expect(out.sideButtonFree, 'the open character panel covers the top-bar button that closes it');
-        await page.evaluate(() => document.getElementById('rightNavDrawerIcon').click());
-        await page.waitForTimeout(600);
+        // Phones and tablets: side panels run from the bottom of the top bar to the bottom of the screen,
+        // leaving their own top-bar button free to close them (core's iOS block pins them over the top
+        // bar on iPad). Desktop keeps core's side columns beside the top bar. Streamlined hides some buttons.
+        out.side = {};
+        const touchDevice = await page.evaluate(() => document.body.matches('.wtm-device-phone, .wtm-device-tablet'));
+        for (const [button, panel] of [['#leftNavDrawerIcon', '#left-nav-panel'], ['#rightNavDrawerIcon', '#right-nav-panel'], ['#WIDrawerIcon', '#WorldInfo']]) {
+            if (!touchDevice || !(await page.evaluate((b) => document.querySelector(b)?.getClientRects().length > 0, button))) continue;
+            await page.evaluate((b) => document.querySelector(b).click(), button);
+            await page.waitForTimeout(800);
+            const r = out.side[panel] = await page.evaluate(([b, p]) => {
+                const btn = document.querySelector(b).getBoundingClientRect(), box = document.querySelector(p).getBoundingClientRect();
+                const top = document.getElementById('top-bar').getBoundingClientRect().bottom;
+                return { top: Math.round(box.top), bottom: Math.round(box.bottom), barBottom: Math.round(top), vh: innerHeight, movingUI: document.body.classList.contains('movingUI'),
+                    free: Boolean(document.elementFromPoint(btn.left + btn.width / 2, btn.top + btn.height / 2)?.closest(b)) };
+            }, [button, panel]);
+            expect(r.free, `the open ${panel} covers the top-bar button that closes it`);
+            if (!r.movingUI) expect(r.top >= r.barBottom - 1 && r.bottom <= r.vh + 1, `${panel} at ${r.top}-${r.bottom}, screen below the top bar ${r.barBottom}-${r.vh}`);
+            if (!r.movingUI && panel !== '#WorldInfo') expect(r.bottom >= r.vh - 3, `${panel} ends at ${r.bottom}, ${r.vh - r.bottom}px short of the bottom`);
+            await page.evaluate((b) => document.querySelector(b).click(), button);
+            await page.waitForTimeout(600);
+        }
 
         // Android keyboard model: focus the input, then the layout shrinks.
         const vp = page.viewportSize();
