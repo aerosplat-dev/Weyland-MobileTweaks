@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MODULE_NAME, FEATURES, defaultSettings, getSettings, featureClasses } from '../lib/settings.js';
+
+test('MODULE_NAME and FEATURES match the spec', () => {
+    assert.equal(MODULE_NAME, 'Weyland-MobileTweaks');
+    assert.deepEqual(FEATURES.map(f => [f.key, f.bodyClass]), [
+        ['textSize', 'wtm-textsize'], ['keyboard', 'wtm-keyboard'], ['topBar', 'wtm-topbar'],
+        ['inputLayout', 'wtm-input'], ['hideScrollbars', 'wtm-noscrollbars'], ['menuFit', 'wtm-menufit'],
+        ['noMenuAnimations', 'wtm-noanim'], ['hideNumberArrows', 'wtm-nospin'],
+    ]);
+    assert.deepEqual(FEATURES.map(f => f.label), [
+        'Text size per device', 'Keyboard and scroll fixes', 'Centered top bar', 'Phone input layout',
+        'Hide scrollbars on narrow screens', 'Menus fit the screen', 'No menu animations', 'Hide arrows in number fields',
+    ]);
+});
+
+test('getSettings creates defaults', () => {
+    const ext = {};
+    const s = getSettings(ext);
+    assert.equal(ext[MODULE_NAME], s);
+    assert.notEqual(s, defaultSettings);
+    assert.notEqual(s.features, defaultSettings.features);
+    for (const f of FEATURES) assert.equal(s.features[f.key], true);
+});
+
+test('getSettings back-fills a missing feature', () => {
+    const ext = { [MODULE_NAME]: { features: { topBar: false } } };
+    const s = getSettings(ext);
+    assert.equal(s.features.topBar, false);
+    for (const f of FEATURES.filter(f => f.key !== 'topBar')) assert.equal(s.features[f.key], true);
+});
+
+test('getSettings repairs a missing features object', () => {
+    const ext = { [MODULE_NAME]: {} };
+    assert.equal(getSettings(ext).features.keyboard, true);
+});
+
+test('featureClasses maps exactly the enabled features', () => {
+    const s = structuredClone(defaultSettings);
+    s.features.topBar = false;
+    s.features.menuFit = false;
+    assert.deepEqual(featureClasses(s), ['wtm-textsize', 'wtm-keyboard', 'wtm-input', 'wtm-noscrollbars', 'wtm-noanim', 'wtm-nospin']);
+});

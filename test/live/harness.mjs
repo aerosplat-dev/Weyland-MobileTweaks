@@ -1,0 +1,133 @@
+// Live Playwright harness. Run by the controller only; credentials come from WT_URL, WT_USER, WT_PASS.
+import { createRequire } from 'node:module';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const PLAYWRIGHT = process.env.WT_PLAYWRIGHT ?? '/home/adener/.npm/_npx/e41f203b7505f1fb/node_modules/playwright';
+export const pw = require(PLAYWRIGHT);
+
+const SETTINGS = fileURLToPath(new URL('../../../../settings.json', import.meta.url));
+const SCRATCH = fileURLToPath(new URL('../../.scratch/', import.meta.url));
+const BACKUP = `${SCRATCH}settings.backup.json`;
+
+const UA = {
+    ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    ipad: 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    android: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    androidTablet: 'Mozilla/5.0 (Linux; Android 15; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    desktop: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+};
+
+export const PROFILES = {
+    'phone-portrait': { width: 390, height: 844, touch: 'phone' },
+    'phone-landscape': { width: 844, height: 390, touch: 'phone' },
+    'tablet-portrait': { width: 820, height: 1180, touch: 'tablet' },
+    'tablet-landscape': { width: 1180, height: 820, touch: 'tablet' },
+    desktop: { width: 1440, height: 900, touch: null },
+};
+export const ENGINES = ['webkit', 'chromium', 'firefox'];
+
+function userAgent(engine, touch) {
+    if (!touch) return UA.desktop;
+    if (engine === 'webkit') return touch === 'tablet' ? UA.ipad : UA.ios;
+    return touch === 'tablet' ? UA.androidTablet : UA.android;
+}
+
+/** Opens a logged-in page. moonlit: load Moonlit Echoes or block it. streamlined: undefined keeps the operator's layout. */
+export async function openSession(engine, profileName, { moonlit = false, streamlined } = {}) {
+    const { WT_URL, WT_USER, WT_PASS } = process.env;
+    if (!WT_URL || !WT_USER || !WT_PASS) throw new Error('Set WT_URL, WT_USER and WT_PASS');
+    const profile = PROFILES[profileName];
+    if (!profile) throw new Error(`Unknown profile ${profileName}`);
+    const viewport = { width: profile.width, height: profile.height };
+    const opts = { viewport, screen: viewport, ignoreHTTPSErrors: true, userAgent: userAgent(engine, profile.touch) };
+    if (profile.touch) {
+        opts.hasTouch = true;
+        if (engine !== 'firefox') opts.isMobile = true;
+    }
+    const browser = await pw[engine].launch();
+    const context = await browser.newContext(opts);
+    const page = await context.newPage();
+    page.on('pageerror', e => console.error(`[pageerror] ${e.message}`));
+
+    // Screen size must follow the profile (Firefox headless reports its own) for the device classifier.
+    // Only touch profiles claim a coarse pointer; desktop must report a fine one on every engine.
+    await context.addInitScript(({ w, h, coarse }) => {
+        Object.defineProperty(Screen.prototype, 'width', { get: () => w, configurable: true });
+        Object.defineProperty(Screen.prototype, 'height', { get: () => h, configurable: true });
+        const original = window.matchMedia.bind(window);
+        window.matchMedia = (q) => {
+            if (/\(\s*pointer\s*:\s*coarse\s*\)/.test(q)) return { ...original(q), matches: coarse, media: q, addEventListener() {}, removeEventListener() {} };
+            return original(q);
+        };
+    }, { w: profile.width, h: profile.height, coarse: Boolean(profile.touch) });
+
+    if (!moonlit) await page.route(/MoonlitEchoesTheme/, r => r.abort());
+    if (streamlined !== undefined) {
+        await page.route('**/api/settings/get', async (route) => {
+            const response = await route.fetch();
+            const body = await response.json();
+            const s = JSON.parse(body.settings);
+            const list = (s.extension_settings.disabledExtensions ?? []).filter(x => x !== 'streamlined-ui');
+            if (!streamlined) list.push('streamlined-ui');
+            s.extension_settings.disabledExtensions = list;
+            body.settings = JSON.stringify(s);
+            await route.fulfill({ response, json: body });
+        });
+    }
+
+    await page.goto(`${WT_URL}/login`, { waitUntil: 'domcontentloaded' });
+    const status = await page.evaluate(async ({ u, p }) => {
+        const { token } = await (await fetch('/csrf-token')).json();
+        const r = await fetch('/api/users/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify({ handle: u, password: p }) });
+        return r.status;
+    }, { u: WT_USER, p: WT_PASS });
+    if (status !== 200) throw new Error(`Login failed: ${status}`);
+    await page.goto(WT_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.SillyTavern?.getContext?.()?.characters?.length > 0 && document.querySelector('#send_textarea'), null, { timeout: 120000 });
+    await page.waitForTimeout(2500);
+    return { browser, context, page };
+}
+
+/** Makes sure a chat with at least `min` messages is open, via core's own character selection. */
+export async function openLongChat(page, min = 13) {
+    const count = () => page.evaluate(() => document.querySelectorAll('#chat .mes').length);
+    if (await count() >= min) return;
+    await page.evaluate(async () => {
+        const c = SillyTavern.getContext();
+        const idx = c.characters.findIndex(ch => ch.avatar === 'Eve.png');
+        await c.selectCharacterById(String(idx >= 0 ? idx : 0));
+    });
+    await page.waitForFunction(m => document.querySelectorAll('#chat .mes').length >= m, min, { timeout: 60000 });
+    await page.waitForTimeout(1500);
+}
+
+export function backupSettings() {
+    mkdirSync(SCRATCH, { recursive: true });
+    copyFileSync(SETTINGS, BACKUP);
+}
+
+function diff(a, b, path = '') {
+    if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a)) {
+        const out = [];
+        for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+            if (!(k in a)) out.push(`${path}/${k} added`);
+            else if (!(k in b)) out.push(`${path}/${k} removed`);
+            else out.push(...diff(a[k], b[k], `${path}/${k}`));
+        }
+        return out;
+    }
+    return JSON.stringify(a) === JSON.stringify(b) ? [] : [path];
+}
+
+/** Paths in settings.json that differ from the backup. */
+export function diffSettings() {
+    return diff(JSON.parse(readFileSync(BACKUP, 'utf8')), JSON.parse(readFileSync(SETTINGS, 'utf8')));
+}
+
+export function restoreSettings() {
+    writeFileSync(SETTINGS, readFileSync(BACKUP));
+}
+
+export const scratch = SCRATCH;

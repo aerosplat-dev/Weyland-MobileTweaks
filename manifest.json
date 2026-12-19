@@ -1,0 +1,13 @@
+{
+    "display_name": "Weyland-MobileTweaks",
+    "loading_order": 1001,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Weyland University",
+    "version": "1.0.0",
+    "homePage": "https://github.com/aerosplat-dev/Weyland-MobileTweaks",
+    "auto_update": false,
+    "minimum_client_version": "1.13.3"
+}

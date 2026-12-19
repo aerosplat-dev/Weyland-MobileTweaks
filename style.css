@@ -1,0 +1,17 @@
+/* Weyland-MobileTweaks. Every rule is scoped under a feature body class (see lib/settings.js). */
+
+/* Text size per device: body.wtm-textsize */
+
+/* Keyboard and scroll fixes: body.wtm-keyboard */
+
+/* Centered top bar: body.wtm-topbar */
+
+/* Phone input layout: body.wtm-input */
+
+/* Hide scrollbars on narrow screens: body.wtm-noscrollbars */
+
+/* Menus fit the screen: body.wtm-menufit */
+
+/* No menu animations: body.wtm-noanim */
+
+/* Hide arrows in number fields: body.wtm-nospin */
