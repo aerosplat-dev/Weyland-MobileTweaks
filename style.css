@@ -409,53 +409,13 @@ body:is(.no-modelIcons, .documentstyle) #chat .wtm-think-chevron {
 }
 
 /* ---- Compact World Info menu ---- */
-/* The "Active World(s)" picker sits in the title row (moved there by the extension), between the
-   title and anything after it, such as World Info Monitor's button; it takes the row's free width.
-   When the row is too narrow for it, it gets its own full-width line under the title instead. */
+/* The title row keeps room for Streamlined's Advanced Options toggle, which floats over its right end. */
 body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) {
-    container: wtm-wi-title / inline-size;
-    flex-wrap: wrap;
-    row-gap: 6px;
-    /* Room for Streamlined's Advanced Options toggle, which floats over the row's right end. */
     padding-right: var(--wtm-wi-adv, 0px);
 }
 
-body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > :not(#WI_panel_pin_div, h3, #WIMultiSelector) {
-    order: 2;
-    flex-shrink: 0;
-}
-
-body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > h3 {
-    flex-shrink: 0;
-}
-
-body.wtm-wicompact #WorldInfo #WIMultiSelector {
-    order: 1;
-    flex: 1 1 9em;
-    align-self: center;
-    min-width: 0;
-    margin: 0;
-}
-
-@container wtm-wi-title (max-width: 30em) {
-    /* Its own line: that line is below the toggle, so it may use the room kept free for it. */
-    body.wtm-wicompact #WorldInfo #WIMultiSelector {
-        order: 3;
-        flex-basis: calc(100% + var(--wtm-wi-adv, 0px));
-        margin-right: calc(-1 * var(--wtm-wi-adv, 0px));
-    }
-
-    /* The title takes what the first line has left (shortened with an ellipsis if it must), so the
-       buttons after it stay on that line. */
-    body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > h3 {
-        flex: 1 1 0;
-        min-width: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-    }
-}
-
+/* The "Active World(s)" picker stays where core puts it (World Info Monitor lays out its button beside
+   it); here it only loses its heading, gets one line tall and its label. */
 body.wtm-wicompact #WorldInfo #WIMultiSelector > .range-block-title {
     display: none;
 }
@@ -499,7 +459,10 @@ body.wtm-wicompact #WorldInfo #WIMultiSelector .wtm-wi-count {
     color: var(--SmartThemeBodyColor);
 }
 
-body:not(.wtm-wicompact) .wtm-wi-count {
+/* Desktop's tag picker (core turns the select into it, sometimes after the label is added) shows the
+   names itself. */
+body:not(.wtm-wicompact) .wtm-wi-count,
+body.wtm-wicompact #WorldInfo #WIMultiSelector:has(.select2-container) .wtm-wi-count {
     display: none;
 }
 

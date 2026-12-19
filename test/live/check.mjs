@@ -411,7 +411,8 @@ export const scenarios = {
             const wi = document.getElementById('WorldInfo'), del = document.getElementById('world_popup_delete');
             const label = picker.querySelector('.wtm-wi-count');
             return {
-                inRow: picker.parentElement === row, picker: R(picker), title: R(h3), wim: R(wim), row: R(row),
+                home: picker.parentElement?.id === 'wiTopBlock', picker: R(picker), title: R(h3), wim: R(wim), row: R(row),
+                wimAfterPicker: wim ? picker.nextElementSibling === wim : null,
                 blockShown: Boolean(R(block)), bar: R(bar), barText: bar.innerText.replace(/\s+/g, ' ').trim(),
                 titleShown: Boolean(R(block.querySelector('.range-block-title'))), selectId: select?.id,
                 native: !select.classList.contains('select2-hidden-accessible'), selected: select.selectedOptions.length,
@@ -426,19 +427,22 @@ export const scenarios = {
         const out = { on: await read() };
         const m = out.on;
         const mid = (b) => (b.t + b.b) / 2;
-        expect(m.inRow && m.picker, `picker not in the title row: ${JSON.stringify(m)}`);
-        if (m.picker.t >= m.title.b - 1) {
-            // Too narrow: the picker has its own full-width line under the title; the button stays up top.
-            out.wrapped = true;
-            expect(m.picker.w >= m.row.w - 4, `wrapped picker ${m.picker.w}px, row ${m.row.w}px`);
-            if (m.wim) expect(Math.abs(mid(m.wim) - mid(m.title)) <= 6, 'World Info Monitor button left the title line');
-        } else {
-            out.wrapped = false;
-            expect(m.picker.l >= m.title.r - 1, 'picker not after the title');
-            if (m.wim) expect(m.picker.r <= m.wim.l + 1, 'picker not before the World Info Monitor button');
-            expect(Math.abs(mid(m.picker) - mid(m.title)) <= 4, `picker not on the title's line: ${mid(m.picker)} vs ${mid(m.title)}`);
-            expect(m.picker.w >= 9 * 15 - 1, `picker only ${m.picker.w}px wide beside the title; it should have wrapped`);
+        // The picker stays where core puts it: its own line under the title, above the activation bar,
+        // with World Info Monitor's button right after it on that line, whatever the width.
+        expect(m.home && m.picker, 'picker moved out of its place at the top of the activation block');
+        if (m.picker) {
+            expect(m.picker.t >= m.title.b - 1, `picker (top ${m.picker.t}) not below the title (bottom ${m.title.b})`);
+            if (m.bar) expect(m.picker.b <= m.bar.t + 1, `picker (bottom ${m.picker.b}) not above the activation bar (top ${m.bar.t})`);
+            expect(m.picker.w >= 6 * 15, `picker only ${m.picker.w}px wide`);
         }
+        // World Info Monitor lays out its button on the picker's line, at the picker box's height.
+        const wimBeside = (r, tag) => {
+            if (!r.wim) return;
+            expect(r.wimAfterPicker, `${tag}: World Info Monitor button is not right after the picker`);
+            expect(r.wim.l >= r.picker.r - 1 && r.wim.t >= r.picker.t - 1 && r.wim.b <= r.picker.b + 1, `${tag}: World Info Monitor button ${JSON.stringify(r.wim)} not beside the picker ${JSON.stringify(r.picker)}`);
+            expect(r.wim.r <= r.wiRight + 1, `${tag}: World Info Monitor button (right ${r.wim.r}) past the menu (right ${r.wiRight})`);
+        };
+        wimBeside(m, 'compact');
         if (m.adv) {
             // Streamlined's Advanced Options toggle floats over the title row: nothing may run under it.
             const hit = (a, b) => a && b && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1;
@@ -446,6 +450,8 @@ export const scenarios = {
                 expect(!hit(m.adv, box), `${name} runs under Streamlined's Advanced Options toggle`);
             }
         }
+        // Desktop's tag picker (select2) shows the names itself; the label is for the browser's own picker.
+        if (!m.native) expect(m.label === null, `"${m.label}" label drawn over the desktop tag picker`);
         if (m.native) {
             expect(m.label === `Active Items: ${m.selected}`, `picker label "${m.label}", ${m.selected} selected`);
             expect(m.labelBox && Math.abs(mid(m.labelBox) - mid(m.selectBox)) <= 2, 'label not over the picker');
@@ -527,7 +533,8 @@ export const scenarios = {
         await page.evaluate(() => document.getElementById('wtm-feature-compactWorldInfo').click());
         await page.waitForTimeout(400);
         out.off = await read();
-        expect(!out.off.inRow && out.off.selectId === 'world_info' && out.off.label === null, `picker not put back: ${JSON.stringify(out.off)}`);
+        expect(out.off.home && out.off.selectId === 'world_info' && out.off.label === null, `picker not as core has it: ${JSON.stringify(out.off)}`);
+        wimBeside(out.off, 'compact menu off');
         expect(await page.evaluate(() => document.getElementById('wiTopBlock').firstElementChild?.id === 'WIMultiSelector'), 'picker not back at the top of its block');
         if (out.off.blockShown) expect(out.off.titleShown && /Click to expand/.test(out.off.barText), `bar not restored: "${out.off.barText}"`);
         await page.evaluate(() => document.getElementById('wtm-feature-compactWorldInfo').click());

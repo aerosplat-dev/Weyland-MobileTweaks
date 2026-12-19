@@ -493,3 +493,14 @@ scroll-container padding with (a).
   `node test/live/run.mjs full` runs every scenario on every engine, screen size and layout (over an
   hour), for a release. Both put back the settings the checks touch.
 - `node test/live/check.mjs <engine> <scenario> ...` runs one scenario, for debugging.
+
+### 16. World Info picker line (operator ruling, 2026-12-19)
+
+- Weyland World Info Monitor (our own extension) owns its button's position and layout: right after
+  core's "Active World(s)" picker, on the picker's line at every width (it turns core's narrow-screen
+  column into a wrapping row), as tall as a one-line picker box, level with its bottom. The picker
+  shrinks to make room. This holds with or without Mobile Tweaks.
+- Mobile Tweaks no longer moves the picker or positions anything around it; the compact menu only
+  restyles it (heading hidden, one line tall, "Active Items: N" label on the browser's own picker,
+  none over desktop's tag picker). This supersedes the title-row placement and the "picker wraps when
+  narrow" container-query design above.
