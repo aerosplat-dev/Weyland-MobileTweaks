@@ -28,6 +28,7 @@ export const scenarios = {
         const off = await bodyClasses(page);
         await page.evaluate(() => { const b = document.getElementById('wtm-feature-topBar'); b.click(); });
         const on = await bodyClasses(page);
+        await page.waitForTimeout(2500); // let core's debounced settings save run before the browser closes
         expect(!off.includes('wtm-topbar'), 'toggle off kept wtm-topbar');
         expect(on.includes('wtm-topbar'), 'toggle on did not restore wtm-topbar');
         return { env, classes };
