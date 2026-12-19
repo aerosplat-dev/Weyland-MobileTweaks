@@ -340,6 +340,105 @@ export const scenarios = {
         await page.setViewportSize(vp);
         return out;
     },
+
+    async caret(page) {
+        const vp = page.viewportSize();
+        const out = {};
+        // WTM_FEATURE_OFF=keyboard runs the same steps with that feature off, to show the check can fail.
+        if (process.env.WTM_FEATURE_OFF) await page.evaluate((k) => document.getElementById(`wtm-feature-${k}`).click(), process.env.WTM_FEATURE_OFF);
+        await page.click('#persona-management-button .drawer-toggle');
+        await page.waitForTimeout(1000);
+        // Any visible textarea in the persona drawer (core's, or one an extension like Weyland-Persona adds).
+        const fieldId = await page.evaluate(() => {
+            const f = [...document.querySelectorAll('#persona-management-button .drawer-content textarea')].find(t => t.offsetParent);
+            if (!f) return null;
+            if (!f.id) f.id = 'wtm-test-field';
+            window.__wtmField = f.id;
+            return f.id;
+        });
+        expect(fieldId, 'no visible textarea in the persona drawer');
+        if (!fieldId) return out;
+        out.field = fieldId;
+        const SCROLLER = '#persona-management-button .drawer-content';
+        // Caret line of the focused textarea (mirror measurement in the page) and the visible area.
+        const caretInfo = () => page.evaluate(() => {
+            const el = document.activeElement;
+            const r = el.getBoundingClientRect();
+            const cs = getComputedStyle(el);
+            const m = document.createElement('div');
+            for (const p of ['boxSizing', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle']) m.style[p] = cs[p];
+            Object.assign(m.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', width: r.width + 'px', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
+            m.textContent = el.value.slice(0, el.selectionEnd);
+            const s = document.createElement('span'); s.textContent = '\u200b'; m.append(s); document.body.append(m);
+            const top = r.top + parseFloat(cs.borderTopWidth) + s.offsetTop - el.scrollTop;
+            const bottom = top + s.offsetHeight; m.remove();
+            const vv = window.visualViewport;
+            const scroller = el.closest('.drawer-content') ?? el.parentElement;
+            const box = scroller.getBoundingClientRect();
+            const visible = Math.min((vv?.offsetTop ?? 0) + (vv?.height ?? innerHeight), box.top + scroller.clientTop + scroller.clientHeight);
+            return { bottom: Math.round(bottom), viewBottom: Math.round(visible), scrollTop: Math.round(scroller.scrollTop), kb: document.body.classList.contains('wtm-kb-open') };
+        });
+        out.original = await page.evaluate((id) => document.getElementById(id).value, fieldId);
+        try {
+            // Put the textarea near the bottom of the full-height screen, so a keyboard would cover it.
+            await page.evaluate((id) => {
+                const el = document.getElementById(id);
+                el.focus();
+                el.setSelectionRange(el.value.length, el.value.length);
+            }, fieldId);
+            await page.waitForTimeout(300);
+            // Put the caret line 40px above the drawer's bottom: visible now, covered once it shrinks.
+            const pre = await caretInfo();
+            await page.evaluate(([id, d]) => { document.getElementById(id).closest('.drawer-content').scrollTop += d; }, [fieldId, pre.bottom - (pre.viewBottom - 40)]);
+            await page.waitForTimeout(300);
+            out.before = await caretInfo();
+            expect(out.before.bottom > 480 - 34, `setup: caret line at ${out.before.bottom} would not be covered by the keyboard`);
+            await page.setViewportSize({ width: vp.width, height: 480 });
+            await page.waitForTimeout(900);
+            out.open = await caretInfo();
+            expect(out.open.kb, 'keyboard not detected after shrinking the viewport');
+            expect(out.open.bottom <= out.open.viewBottom - 24 + 4, `caret line under keyboard: bottom ${out.open.bottom}, visible to ${out.open.viewBottom}`);
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('x');
+            await page.waitForTimeout(400);
+            out.typed = await caretInfo();
+            expect(out.typed.bottom <= out.typed.viewBottom - 24 + 4, `caret line under keyboard after typing: bottom ${out.typed.bottom}, visible to ${out.typed.viewBottom}`);
+            // A field that is already visible: focusing it must not scroll.
+            const visible = await page.evaluate(() => {
+                const fields = [...document.querySelectorAll('#persona-management-button .drawer-content input[type=text], #persona-management-button .drawer-content input[type=search], #persona-management-button .drawer-content textarea')]
+                    .filter(f => f.id !== window.__wtmField && f.offsetParent);
+                const vb = window.visualViewport.offsetTop + window.visualViewport.height;
+                const f = fields.find(x => { const r = x.getBoundingClientRect(); return r.top > 80 && r.bottom < vb - 40; });
+                if (!f) return null;
+                if (!f.id) f.id = 'wtm-test-visible-field';
+                return f.id;
+            });
+            if (visible) {
+                await page.evaluate((id) => document.getElementById(id).blur(), fieldId);
+                await page.waitForTimeout(300);
+                const sc0 = await page.evaluate((sel) => document.querySelector(sel).scrollTop, SCROLLER);
+                await page.focus('#' + visible);
+                await page.waitForTimeout(600);
+                out.visibleField = { id: visible, before: Math.round(sc0), after: Math.round(await page.evaluate((sel) => document.querySelector(sel).scrollTop, SCROLLER)) };
+                expect(Math.abs(out.visibleField.after - out.visibleField.before) <= 1, `focusing visible field ${visible} scrolled ${out.visibleField.before} -> ${out.visibleField.after}`);
+            } else {
+                out.visibleField = 'no visible second field found';
+            }
+        } finally {
+            await page.evaluate(([id, v]) => {
+                const el = document.getElementById(id);
+                el.value = v;
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.blur();
+            }, [fieldId, out.original]);
+            await page.setViewportSize(vp);
+            if (process.env.WTM_FEATURE_OFF) await page.evaluate((k) => document.getElementById(`wtm-feature-${k}`).click(), process.env.WTM_FEATURE_OFF);
+            await page.waitForTimeout(2500);
+        }
+        expect(await page.evaluate((id) => document.getElementById(id).value, fieldId) === out.original, 'persona field not restored');
+        delete out.original;
+        return out;
+    },
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
