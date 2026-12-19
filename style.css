@@ -354,3 +354,53 @@ body.wtm-thinkicon #chat .mes:has(.mes_reasoning_details[open]) .wtm-think-chevr
 body.no-modelIcons #chat .wtm-think-chevron {
     display: none;
 }
+
+/* ---- Compact World Info menu ---- */
+/* The "Active World(s)" picker sits in the title row (moved there by the extension), between the
+   title and anything after it, such as World Info Monitor's button; it takes the row's free width. */
+body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) {
+    flex-wrap: nowrap;
+}
+
+body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > :not(#WI_panel_pin_div, h3, #WIMultiSelector) {
+    order: 2;
+    flex-shrink: 0;
+}
+
+body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > h3 {
+    flex-shrink: 0;
+}
+
+body.wtm-wicompact #WorldInfo #WIMultiSelector {
+    order: 1;
+    flex: 1 1 auto;
+    align-self: center;
+    min-width: 0;
+    margin: 0;
+}
+
+body.wtm-wicompact #WorldInfo #WIMultiSelector > .range-block-title {
+    display: none;
+}
+
+body.wtm-wicompact #WorldInfo #WIMultiSelector .range-block-range,
+body.wtm-wicompact #WorldInfo #WIMultiSelector select,
+body.wtm-wicompact #WorldInfo #WIMultiSelector .select2-container {
+    width: 100% !important;
+    min-width: 0;
+}
+
+/* The activation settings' title goes inside its expand bar, which spans the menu's full width. */
+body.wtm-wicompact #wiTopBlock > .range-block:has(> .inline-drawer) {
+    flex: 1 1 100%;
+    width: 100%;
+}
+
+body.wtm-wicompact #wiTopBlock > .range-block:has(> .inline-drawer) > .range-block-title,
+body.wtm-wicompact #wiTopBlock > .range-block:has(> .inline-drawer) .inline-drawer-header > b > span[data-i18n="Click to expand"] {
+    display: none;
+}
+
+body:not(.wtm-wicompact) .wtm-wi-acttitle {
+    display: none;
+}

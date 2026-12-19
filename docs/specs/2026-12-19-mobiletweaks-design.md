@@ -374,3 +374,17 @@ scroll-container padding with (a).
   left aligned. The group itself does not wrap; only if it alone is wider than the message does the
   timestamp take an ellipsis.
 - All writes from both observers are skipped when nothing changes (idle chat: 0 mutations).
+
+## 12. Compact World Info menu (2026-12-19, new switch, on by default)
+
+- `#WIMultiSelector` is moved (DOM move: CSS cannot place it in another container) to the end of the
+  row holding `#WI_panel_pin_div`; flex `order` puts it after the title and before anything else in
+  that row (World Info Monitor re-inserts its button right after the title, so the picker must not
+  depend on sibling order). It takes the free width (`flex: 1 1 auto`); its own label is hidden.
+  Core finds the picker by id, so its handlers keep working. Switching off puts it back.
+- The global activation settings block spans the full width; its `.range-block-title` and core's
+  "Click to expand" text are hidden and the extension adds a copy of the title inside the bar.
+- Moonlit's own "Compact Worlds/Lorebooks Top Bar" was measured and not copied: with the operator's
+  settings it made entries taller (57px vs core's 47px on a phone) and added space above the editor.
+- Native `<select multiple>` is a one-line control on real iOS and Android browsers; desktop
+  Playwright engines draw it as a listbox, so the title row is taller in test screenshots only.

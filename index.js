@@ -7,6 +7,7 @@ import { createCaretKeeper } from './lib/runtime/caretKeeper.js';
 import { createPageSlideGuard } from './lib/runtime/pageSlide.js';
 import { createMessageMeta } from './lib/runtime/messageMeta.js';
 import { createThinkingToggle } from './lib/runtime/thinkingToggle.js';
+import { createWorldInfoLayout } from './lib/runtime/worldInfoLayout.js';
 import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, readTextSize, writeTextSize, clearTextSize } from './lib/textSize.js';
 import { mountTextSizeControl } from './lib/ui/textSizeControl.js';
 
@@ -129,6 +130,18 @@ features.messageMeta = {
         messageMeta = null;
     },
 };
+// Compact World Info menu: picker in the title row, activation title inside its bar.
+let worldInfoLayout = null;
+features.compactWorldInfo = {
+    start() {
+        worldInfoLayout = createWorldInfoLayout({ doc: document });
+    },
+    stop() {
+        worldInfoLayout?.destroy();
+        worldInfoLayout = null;
+    },
+};
+
 // Always on (operator ruling, no switch): the model icon shows and hides the thinking. It needs core's
 // Model Icons on, so they are switched on through core's own control and the option is hidden.
 const THINK_CLASS = 'wtm-thinkicon';

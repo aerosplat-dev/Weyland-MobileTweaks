@@ -22,6 +22,7 @@ by default.
 | **Hide arrows in number fields** | Removes the small up and down arrows from number fields. |
 | **Message backgrounds** | Gives every chat message a solid, rounded background in your theme's message colors, whichever chat style you use, so text stays readable over any background image. |
 | **Message number and tokens beside the name** | Shows each message's number and token count in a small bubble just left of the name, instead of beside the avatar. They still follow the Message IDs and Token counts options in User Settings. |
+| **Compact World Info menu** | Moves the Active World(s) picker up beside the Worlds/Lorebooks title, where it stretches to fill the row, and puts the global activation settings' title inside its expand bar, which spans the full width. |
 
 ## Always on
 

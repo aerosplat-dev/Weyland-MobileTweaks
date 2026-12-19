@@ -181,6 +181,8 @@ const TEST_TOUCHED = [
     ['user_avatar'],
     ['power_user', 'default_persona'],
     ['power_user', 'timestamp_model_icon'],
+    // The official Weyland QR startup turns its Mobile set on for phones/tablets and off for desktop.
+    ['extension_settings', 'quickReplyV2', 'config', 'setList'],
 ];
 
 export function restoreSettings() {

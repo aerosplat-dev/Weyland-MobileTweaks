@@ -335,6 +335,48 @@ export const scenarios = {
         return out;
     },
 
+    async 'world-info'(page) {
+        await page.click('#WIDrawerIcon');
+        await page.waitForTimeout(900);
+        const read = () => page.evaluate(() => {
+            const R = (e) => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; };
+            const picker = document.getElementById('WIMultiSelector'), pin = document.getElementById('WI_panel_pin_div'), row = pin.parentElement;
+            const h3 = row.querySelector(':scope > h3'), wim = document.getElementById('wim-toolbar-button');
+            const block = document.querySelector('#wiTopBlock > .range-block:has(> .inline-drawer)');
+            const bar = block.querySelector('.inline-drawer-header');
+            return {
+                inRow: picker.parentElement === row, picker: R(picker), title: R(h3), wim: R(wim), row: R(row), holder: R(document.getElementById('wi-holder')),
+                blockShown: Boolean(R(block)), bar: R(bar), barText: bar.innerText.replace(/\s+/g, ' ').trim(),
+                ownTitle: block.querySelector('.range-block-title').textContent.trim(), titleShown: Boolean(R(block.querySelector('.range-block-title'))),
+                clickShown: Boolean(R(bar.querySelector('span[data-i18n="Click to expand"]'))), selectId: picker.querySelector('select')?.id,
+            };
+        });
+        const out = { on: await read() };
+        const m = out.on;
+        expect(m.inRow && m.picker, `picker not in the title row: ${JSON.stringify(m)}`);
+        expect(m.picker.l >= m.title.r - 1, 'picker not after the title');
+        if (m.wim) expect(m.picker.r <= m.wim.l + 1, 'picker not before the World Info Monitor button');
+        const mid = (b) => (b.t + b.b) / 2;
+        expect(Math.abs(mid(m.picker) - mid(m.title)) <= 4, `picker not on the title's line: ${mid(m.picker)} vs ${mid(m.title)}`);
+        const free = (m.wim ? m.wim.l : m.row.r) - m.title.r;
+        expect(m.picker.w >= free - 30, `picker ${m.picker.w}px does not fill the row's free ${free}px`);
+        if (m.blockShown) {
+            expect(m.barText === m.ownTitle && !m.clickShown && !m.titleShown, `bar: "${m.barText}" (title "${m.ownTitle}", click text shown ${m.clickShown}, title shown ${m.titleShown})`);
+            expect(Math.abs(m.bar.w - m.holder.w) <= 4, `bar ${m.bar.w}px, menu ${m.holder.w}px`);
+        }
+        await page.evaluate(() => document.getElementById('toast-container')?.style.setProperty('display', 'none'));
+        await page.locator('#WorldInfo').screenshot({ path: `${scratch}wi-${engine}-${profile}-${streamlined ? 'sui' : 'full'}.png` });
+        await page.evaluate(() => document.getElementById('wtm-feature-compactWorldInfo').click());
+        await page.waitForTimeout(400);
+        out.off = await read();
+        expect(!out.off.inRow && out.off.selectId === 'world_info', `picker not put back: ${JSON.stringify(out.off)}`);
+        expect(await page.evaluate(() => document.getElementById('wiTopBlock').firstElementChild?.id === 'WIMultiSelector'), 'picker not back at the top of its block');
+        if (out.off.blockShown) expect(out.off.clickShown && out.off.titleShown && /Click to expand/.test(out.off.barText), `bar not restored: "${out.off.barText}"`);
+        await page.evaluate(() => document.getElementById('wtm-feature-compactWorldInfo').click());
+        await page.waitForTimeout(2500);
+        return out;
+    },
+
     async 'menu-fit'(page) {
         await openLongChat(page);
         const out = {};
