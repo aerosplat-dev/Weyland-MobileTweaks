@@ -357,9 +357,12 @@ body.no-modelIcons #chat .wtm-think-chevron {
 
 /* ---- Compact World Info menu ---- */
 /* The "Active World(s)" picker sits in the title row (moved there by the extension), between the
-   title and anything after it, such as World Info Monitor's button; it takes the row's free width. */
+   title and anything after it, such as World Info Monitor's button; it takes the row's free width.
+   When the row is too narrow for it, it gets its own full-width line under the title instead. */
 body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) {
-    flex-wrap: nowrap;
+    container: wtm-wi-title / inline-size;
+    flex-wrap: wrap;
+    row-gap: 6px;
 }
 
 body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > :not(#WI_panel_pin_div, h3, #WIMultiSelector) {
@@ -373,14 +376,25 @@ body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > h3 {
 
 body.wtm-wicompact #WorldInfo #WIMultiSelector {
     order: 1;
-    flex: 1 1 auto;
+    flex: 1 1 9em;
     align-self: center;
     min-width: 0;
     margin: 0;
 }
 
+@container wtm-wi-title (max-width: 30em) {
+    body.wtm-wicompact #WorldInfo #WIMultiSelector {
+        order: 3;
+        flex-basis: 100%;
+    }
+}
+
 body.wtm-wicompact #WorldInfo #WIMultiSelector > .range-block-title {
     display: none;
+}
+
+body.wtm-wicompact #WorldInfo #WIMultiSelector .range-block-range {
+    position: relative;
 }
 
 body.wtm-wicompact #WorldInfo #WIMultiSelector .range-block-range,
@@ -390,10 +404,37 @@ body.wtm-wicompact #WorldInfo #WIMultiSelector .select2-container {
     min-width: 0;
 }
 
-/* The activation settings' title goes inside its expand bar, which spans the menu's full width. */
+/* Phones and tablets: the browser's own picker, one line tall, its text hidden under our label. */
+body.wtm-wicompact #WorldInfo #WIMultiSelector select.wtm-wi-native {
+    height: calc(var(--mainFontSize) * 2.2);
+    margin: 0;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    overflow: hidden;
+}
+
+body.wtm-wicompact #WorldInfo #WIMultiSelector .wtm-wi-count {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 2em 0 0.6em;
+    pointer-events: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--SmartThemeBodyColor);
+}
+
+body:not(.wtm-wicompact) .wtm-wi-count {
+    display: none;
+}
+
+/* The activation settings' expand bar spans the full width and holds the short title. */
 body.wtm-wicompact #wiTopBlock > .range-block:has(> .inline-drawer) {
     flex: 1 1 100%;
     width: 100%;
+    margin-bottom: 0;
 }
 
 body.wtm-wicompact #wiTopBlock > .range-block:has(> .inline-drawer) > .range-block-title,
@@ -403,4 +444,17 @@ body.wtm-wicompact #wiTopBlock > .range-block:has(> .inline-drawer) .inline-draw
 
 body:not(.wtm-wicompact) .wtm-wi-acttitle {
     display: none;
+}
+
+/* Less empty space between the bar and the lorebook row. */
+body.wtm-wicompact #world_popup > hr {
+    margin: 4px 0;
+}
+
+/* The lorebook picker shrinks with the menu: a dropdown is otherwise as wide as its longest book
+   name, which pushed the buttons after it past the screen edge. */
+body.wtm-wicompact #world_editor_select,
+body.wtm-wicompact #world_editor_select ~ .select2-container {
+    min-width: 0;
+    max-width: 100%;
 }

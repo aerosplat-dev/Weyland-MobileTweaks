@@ -134,7 +134,7 @@ features.messageMeta = {
 let worldInfoLayout = null;
 features.compactWorldInfo = {
     start() {
-        worldInfoLayout = createWorldInfoLayout({ doc: document });
+        worldInfoLayout = createWorldInfoLayout({ win: window, doc: document });
     },
     stop() {
         worldInfoLayout?.destroy();

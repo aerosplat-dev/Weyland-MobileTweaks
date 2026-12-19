@@ -388,3 +388,22 @@ scroll-container padding with (a).
   settings it made entries taller (57px vs core's 47px on a phone) and added space above the editor.
 - Native `<select multiple>` is a one-line control on real iOS and Android browsers; desktop
   Playwright engines draw it as a listbox, so the title row is taller in test screenshots only.
+
+### 12.1 Operator review (2026-12-19)
+
+- **Picker wraps when narrow.** The title row is a size container (`wtm-wi-title`); at
+  `max-width: 30em` the picker takes `order: 3; flex-basis: 100%`, its own line under the title,
+  while World Info Monitor's button stays on the title line. The row wraps (it was nowrap, which at
+  large text sizes could overflow the menu sideways).
+- **"Active Items: N".** On phones and tablets core uses the browser's own `<select multiple>`, whose
+  "N Items" text cannot be changed. The extension adds `.wtm-wi-count` over it (pointer-events none,
+  so taps open the real picker), hides the select's text (`color`/`-webkit-text-fill-color:
+  transparent`) and keeps the count current (MutationObserver on the options, native change/input,
+  and a jQuery `change` handler, since core announces changes with jQuery `trigger`). Desktop keeps
+  select2's chips.
+- **Bar text** "Global Activation Options" (fixed English text).
+- **Spacing.** The activation block's bottom margin is 0 and the divider's margin 4px (bar to
+  lorebook row: 9px, was 16px).
+- **Lorebook row fits.** `#world_editor_select` gets `min-width: 0` (a select is otherwise as wide
+  as its longest option); the operator saw the delete button pushed off screen. Not reproduced in
+  Playwright at text sizes up to 22px; the wrapping title row is the other likely cause and is fixed.
