@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, DEFAULT_TEXT_SIZE, STORAGE_KEY, parseStoredSize, readTextSize, writeTextSize, clearTextSize } from '../lib/textSize.js';
+import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, DEFAULT_TEXT_SIZE, STORAGE_KEY, parseStoredSize, parseTypedSize, readTextSize, writeTextSize, clearTextSize } from '../lib/textSize.js';
 
 function memoryStorage(initial = {}) {
     const data = { ...initial };
@@ -65,4 +65,12 @@ test('clearTextSize removes the value and survives a throwing storage', () => {
     clearTextSize(s);
     assert.equal(s.getItem('wtm:textSize'), null);
     assert.doesNotThrow(() => clearTextSize(throwing));
+});
+
+test('parseTypedSize ignores an empty or non-numeric box', () => {
+    for (const raw of ['', ' ', 'abc', '-', '.', null, undefined]) assert.equal(parseTypedSize(raw), null, String(raw));
+    assert.equal(parseTypedSize('18'), 18);
+    assert.equal(parseTypedSize(' 16 '), 16);
+    assert.equal(parseTypedSize('30'), 30); // out of range is clamped when written, not ignored
+    assert.equal(parseTypedSize('14.6'), 14.6);
 });

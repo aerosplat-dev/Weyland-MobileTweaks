@@ -31,8 +31,9 @@ These have no switch:
 - **The model icon shows the thinking.** On a message with thinking, its model icon is a button
   (with a small arrow) that shows or hides the thinking, in place of the "Thought for..." bar. You
   can also focus it and press Enter or Space. This works while you edit the message too. Messages
-  without thinking keep a plain icon. Model icons
-  are kept on, so their option is hidden from User Settings. Messages already on screen when the
+  without thinking keep a plain icon. Model icons are kept on, even with a theme that turns them off,
+  so their option is hidden from User Settings. In the Document chat style, which hides the icon,
+  the usual "Thought for..." bar stays. Messages already on screen when the
   extension first runs get their icon the next time you open the chat.
 - **The message header fits any width.** When the message buttons (or the edit buttons) do not fit
   beside the name, they move to a line of their own above it, on the left.

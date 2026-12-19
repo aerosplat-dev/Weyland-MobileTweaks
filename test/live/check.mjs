@@ -344,6 +344,30 @@ export const scenarios = {
         await icon.click();
         await page.evaluate(() => document.querySelector('#chat .mes.wtm-has-think .mes_edit_cancel').click());
         await page.waitForTimeout(400);
+        // A theme with Model Icons off (applyTheme: power_user off, then switchIcons) is overridden: the icon
+        // comes straight back, through core's own checkbox handler.
+        out.themeOff = await page.evaluate(async () => {
+            const pu = SillyTavern.getContext().powerUserSettings, box = document.getElementById('messageModelIconEnabled');
+            pu.timestamp_model_icon = false;
+            document.body.classList.add('no-modelIcons');
+            box.checked = false;
+            await new Promise(r => setTimeout(r, 300));
+            const icon = document.querySelector('#chat .mes.wtm-has-think .wtm-think-toggle');
+            const r = { setting: pu.timestamp_model_icon, cls: document.body.classList.contains('no-modelIcons'), box: box.checked, icon: Boolean(icon && icon.getClientRects().length) };
+            if (!r.setting || r.cls) { pu.timestamp_model_icon = true; document.body.classList.remove('no-modelIcons'); box.checked = true; } // never leave it off
+            return r;
+        });
+        expect(out.themeOff.setting && !out.themeOff.cls && out.themeOff.box && out.themeOff.icon, `Model Icons left off after a theme turned them off: ${JSON.stringify(out.themeOff)}`);
+        // Document style hides the whole name row, icon included: core's own "Thought for..." row stays.
+        out.documentstyle = await page.evaluate(() => {
+            document.body.classList.add('documentstyle');
+            const mes = document.querySelector('#chat .mes.wtm-has-think');
+            const shown = (e) => Boolean(e && e.getClientRects().length);
+            const r = { header: shown(mes.querySelector('.mes_reasoning_header')), details: shown(mes.querySelector('.mes_reasoning_details')), chevron: shown(mes.querySelector('.wtm-think-chevron')) };
+            document.body.classList.remove('documentstyle');
+            return r;
+        });
+        expect(out.documentstyle.header && out.documentstyle.details && !out.documentstyle.chevron, `thinking unreachable in Document style: ${JSON.stringify(out.documentstyle)}`);
         // The header row: message buttons either fit beside the name group (timestamp not cut short) or
         // move to their own line, on the left. Never overlapping.
         const header = () => page.evaluate(() => [...document.querySelectorAll('#chat .mes')].slice(-6).map((mes) => {
@@ -539,6 +563,23 @@ export const scenarios = {
         out.persona = await drawerVsForm();
         expect(out.persona.drawerH > 50, 'persona drawer did not open');
         expect(out.persona.drawerBottom <= out.persona.formTop + 2, `drawer bottom ${out.persona.drawerBottom} below input top ${out.persona.formTop}`);
+        // A pinch zoom (no keyboard) also shrinks the visual viewport; open menus keep their size.
+        out.pinch = await page.evaluate(async () => {
+            document.activeElement?.blur();
+            const vv = window.visualViewport, proto = Object.getPrototypeOf(vv);
+            const h = Object.getOwnPropertyDescriptor(proto, 'height'), sc = Object.getOwnPropertyDescriptor(proto, 'scale');
+            Object.defineProperty(vv, 'height', { get: () => h.get.call(vv) / 2, configurable: true });
+            Object.defineProperty(vv, 'scale', { get: () => 2, configurable: true });
+            vv.dispatchEvent(new Event('resize'));
+            await new Promise(r => setTimeout(r, 300));
+            const d = document.querySelector('#persona-management-button .drawer-content').getBoundingClientRect();
+            const r = { drawerH: d.height, vvh: document.documentElement.style.getPropertyValue('--wtm-vvh') };
+            delete vv.height; delete vv.scale;
+            vv.dispatchEvent(new Event('resize'));
+            await new Promise(r2 => setTimeout(r2, 200));
+            return r;
+        });
+        expect(Math.abs(out.pinch.drawerH - out.persona.drawerH) <= 1 && out.pinch.vvh === '', `pinch zoom resized the menu: ${out.persona.drawerH} -> ${out.pinch.drawerH} (--wtm-vvh '${out.pinch.vvh}')`);
         await page.click('#persona-management-button .drawer-toggle');
         await page.waitForTimeout(600);
 
@@ -575,7 +616,8 @@ export const scenarios = {
         expect(!/--wtm-/.test(out.residue.style), `inline vars left behind: ${out.residue.style}`);
         expect(!out.residue.kb, 'wtm-kb-open left behind');
         await page.evaluate(() => { document.getElementById('wtm-feature-menuFit').click(); document.getElementById('wtm-feature-keyboard').click(); });
-        out.back = await page.evaluate(() => /--wtm-vvh/.test(document.documentElement.getAttribute('style') ?? ''));
+        // --wtm-vvh is written only while a keyboard is open; the tracker always writes the input height.
+        out.back = await page.evaluate(() => /--wtm-formHeight/.test(document.documentElement.getAttribute('style') ?? ''));
         expect(out.back, 'tracker did not restart');
         await page.waitForTimeout(2500);
         return out;
@@ -625,6 +667,11 @@ export const scenarios = {
         await waitForApp(page);
         out.reloaded = await sizes();
         expect(out.reloaded.control === '12' && out.reloaded.body === 12, `size not kept after reload: ${out.reloaded.control} / ${out.reloaded.body}px`);
+
+        // Emptying the number box and leaving it keeps the current size.
+        await page.evaluate(() => { const c = document.getElementById('wtm-text-size-counter'); c.value = ''; c.dispatchEvent(new Event('change')); });
+        out.emptied = await sizes();
+        expect(out.emptied.body === 12 && out.emptied.control === '12', `emptied box gave ${out.emptied.body}px / '${out.emptied.control}', expected 12`);
 
         await page.evaluate(() => document.getElementById('wtm-text-size-reset').click());
         out.reset = await sizes();
@@ -895,6 +942,10 @@ export const scenarios = {
 scenarios['ios-slide'] = async function iosSlide(page) {
     await openLongChat(page); // Streamlined UI hides the input until a chat is open
     const out = {};
+    // An iOS keyboard leaves about 57% of the screen visible; WebKit then slides the page by the rest of
+    // what it needs (a quarter of the screen here). Sized from the profile so landscape works too.
+    const vpH = page.viewportSize().height;
+    const KB = keyboardLayoutHeight({ height: vpH }), PAN = Math.round(vpH * 0.24);
     const keyboard = (height, offsetTop) => page.evaluate(([h, t]) => {
         window.__vvStub.manual = true;
         window.__vvStub.set({ height: h, offsetTop: t });
@@ -908,7 +959,7 @@ scenarios['ios-slide'] = async function iosSlide(page) {
             overlay: document.body.classList.contains('wtm-kb-overlay'),
             scrollY: window.scrollY,
             vvTop: window.visualViewport.offsetTop,
-            formBottom: Math.round(form.bottom),
+            formBottom: +form.bottom.toFixed(2),
             formTop: Math.round(form.top),
             lastMesBottom: last ? Math.round(last.bottom) : null,
             ourScrollTo: window.__vvStub.calls,
@@ -922,13 +973,13 @@ scenarios['ios-slide'] = async function iosSlide(page) {
 
     await page.focus('#send_textarea');
     await page.evaluate(() => { window.__vvStub.calls = 0; });
-    await keyboard(500, 200);
-    await page.evaluate(() => window.__vvStub.pan(200)); // WebKit's own slide
+    await keyboard(KB, PAN);
+    await page.evaluate((p) => window.__vvStub.pan(p), PAN); // WebKit's own slide
     await page.waitForTimeout(500);
     out.own = await measure();
     expect(out.own.overlay, 'wtm-kb-overlay not set with focus in the chat input');
     expect(out.own.scrollY === 0 && out.own.vvTop === 0, `page still slid: scrollY ${out.own.scrollY}, visual offsetTop ${out.own.vvTop}`);
-    expect(Math.abs(out.own.formBottom - 500) <= 2, `input area bottom at ${out.own.formBottom}, visible bottom 500`);
+    expect(Math.abs(out.own.formBottom - KB) <= 0.5, `input area bottom at ${out.own.formBottom}, visible bottom ${KB} (no sliver above the keyboard)`);
     expect(out.own.lastMesBottom === null || out.own.lastMesBottom <= out.own.formTop + 2, `last message (bottom ${out.own.lastMesBottom}) hidden under the input (top ${out.own.formTop})`);
     await closeKeyboard();
     out.closed = await measure();
@@ -945,8 +996,8 @@ scenarios['ios-slide'] = async function iosSlide(page) {
         field.focus();
         window.__vvStub.calls = 0;
     });
-    await keyboard(500, 200);
-    await page.evaluate(() => window.__vvStub.pan(200));
+    await keyboard(KB, PAN);
+    await page.evaluate((p) => window.__vvStub.pan(p), PAN);
     await page.waitForTimeout(500);
     out.foreign = await measure();
     expect(!out.foreign.overlay, 'guard active with focus in a foreign overlay');
@@ -954,7 +1005,7 @@ scenarios['ios-slide'] = async function iosSlide(page) {
     await page.evaluate(() => document.getElementById('wp-test-portal').remove());
     await closeKeyboard();
 
-    // Weyland-LTM's panel, if it is installed: it must still fit in the visible 500px.
+    // Weyland-LTM's panel, if it is installed: it must still fit in the visible area.
     const ltm = await page.evaluate(async () => {
         const c = SillyTavern.getContext();
         if (!c.SlashCommandParser?.commands?.ltm) return 'not installed';
@@ -970,11 +1021,13 @@ scenarios['ios-slide'] = async function iosSlide(page) {
     out.ltm = ltm;
     if (ltm === 'open') {
         await page.focus('#send_textarea');
-        await keyboard(500, 200);
-        await page.evaluate(() => window.__vvStub.pan(200));
+        await keyboard(KB, PAN);
+        await page.evaluate((p) => window.__vvStub.pan(p), PAN);
         await page.waitForTimeout(500);
         out.ltmPanel = await page.evaluate(() => { const r = document.querySelector('[data-wtm-test-ltm]').getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
-        expect(out.ltmPanel.bottom <= 502, `LTM panel bottom ${out.ltmPanel.bottom} below the visible 500px`);
+        // Weyland-LTM fits itself above a keyboard only in its own mobile layout (max-width: 700px); wider,
+        // it shows its desktop floating panel, sized by LTM (official code, out of this extension's reach).
+        if (page.viewportSize().width <= 700) expect(out.ltmPanel.bottom <= KB + 2, `LTM panel bottom ${out.ltmPanel.bottom} below the visible ${KB}px`);
         await page.keyboard.press('Escape');
         await closeKeyboard();
     }
@@ -985,7 +1038,7 @@ scenarios['ios-slide'] = async function iosSlide(page) {
     const formBefore = (await measure()).formBottom;
     await page.focus('#send_textarea');
     await page.evaluate(() => { window.__vvStub.calls = 0; });
-    await keyboard(500, 200);
+    await keyboard(KB, PAN);
     await page.waitForTimeout(500);
     out.off = await measure();
     expect(!out.off.overlay && out.off.ourScrollTo === 0 && out.off.formBottom === formBefore, `feature off still reacted: ${JSON.stringify(out.off)} (form bottom before ${formBefore})`);

@@ -145,13 +145,24 @@ features.compactWorldInfo = {
 // Always on (operator ruling, no switch): the model icon shows and hides the thinking. It needs core's
 // Model Icons on, so they are switched on through core's own control and the option is hidden.
 const THINK_CLASS = 'wtm-thinkicon';
+/** Turns Model Icons on through core's own checkbox handler (it sets power_user, updates the body class, saves). */
+function forceModelIcons() {
+    const box = document.getElementById('messageModelIconEnabled');
+    if (!box) return;
+    if (box.checked && !document.body.classList.contains('no-modelIcons')) return;
+    box.checked = true;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function startThinkingToggle() {
     document.body.classList.add(THINK_CLASS);
-    const box = document.getElementById('messageModelIconEnabled');
-    if (box && !box.checked) {
-        box.checked = true;
-        box.dispatchEvent(new Event('input', { bubbles: true }));
-    }
+    forceModelIcons();
+    // Model Icons stay on whatever the theme says: applying a theme with them off runs core's
+    // switchIcons(), which adds body.no-modelIcons; turn them straight back on. Core draws the icon only
+    // while the setting is on, so this has to be the setting itself, not CSS.
+    new MutationObserver(() => {
+        if (document.body.classList.contains('no-modelIcons')) forceModelIcons();
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     const chat = document.getElementById('chat');
     if (chat) createThinkingToggle({ win: window, doc: document, chat });
 }

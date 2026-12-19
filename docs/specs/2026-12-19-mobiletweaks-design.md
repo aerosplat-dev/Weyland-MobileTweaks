@@ -471,3 +471,15 @@ scroll-container padding with (a).
   10px`; rounded screens clip it anyway) and keeps its idle border while the textarea is focused
   (core recolours the border and adds an outline). Desktop keeps core's look. The top bar has no
   rounded corners (measured). layout-input checks both.
+
+### 14. Final review fixes (2026-12-19)
+
+- **Model Icons stay on under any theme (operator ruling).** Applying a theme with Model Icons off
+  runs core's `switchIcons()` (body.no-modelIcons); the extension turns the setting straight back on
+  through core's checkbox handler (core draws the icon only while the setting is on, so CSS can't).
+  The thinking-toggle CSS also stands down under `no-modelIcons` and `documentstyle`, so core's
+  "Thought for..." row stays wherever the icon can't be seen (Document style hides the name row).
+- **Pinch zoom:** `--wtm-vvh` is written only while a keyboard is open; otherwise CSS falls back to
+  `100dvh`, so a pinch no longer shrinks open menus.
+- **No sliver above the iOS keyboard:** the keyboard-overlay `#sheld` height drops core's `- 1px`.
+- **Text size box:** an emptied or non-numeric box goes back to the current size (`parseTypedSize`).

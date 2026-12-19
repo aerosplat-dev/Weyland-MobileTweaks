@@ -227,8 +227,8 @@ body.wtm-keyboard.wtm-kb-overlay {
 }
 
 body.wtm-keyboard.wtm-kb-overlay #sheld {
-    height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize) - 1px) !important;
-    max-height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize) - 1px) !important;
+    height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize)) !important;
+    max-height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize)) !important;
 }
 
 /* Message backgrounds: body.wtm-mesbg (Moonlit Echoes' message blocks, for every chat style)
@@ -347,20 +347,21 @@ body.wtm-thinkicon label[for="messageModelIconEnabled"] {
 }
 
 /* Core's "Thought for..." row goes, also while the message is being edited; the block itself shows
-   only while open. Its copy, edit and collapse buttons stay in the row above the open thinking. */
-body.wtm-thinkicon #chat .mes.wtm-has-think .mes_reasoning_header {
+   only while open. Its copy, edit and collapse buttons stay in the row above the open thinking.
+   Only while the icon can be seen: when core hides it, core's own row stays so the thinking can open. */
+body.wtm-thinkicon:not(.no-modelIcons):not(.documentstyle) #chat .mes.wtm-has-think .mes_reasoning_header {
     display: none;
 }
 
-body.wtm-thinkicon #chat .mes.wtm-has-think .mes_reasoning_details:not([open]) {
+body.wtm-thinkicon:not(.no-modelIcons):not(.documentstyle) #chat .mes.wtm-has-think .mes_reasoning_details:not([open]) {
     display: none;
 }
 
-body.wtm-thinkicon #chat .mes.wtm-has-think .mes_reasoning_summary {
+body.wtm-thinkicon:not(.no-modelIcons):not(.documentstyle) #chat .mes.wtm-has-think .mes_reasoning_summary {
     justify-content: flex-end;
 }
 
-body.wtm-thinkicon #chat .wtm-think-toggle {
+body.wtm-thinkicon:not(.no-modelIcons):not(.documentstyle) #chat .wtm-think-toggle {
     cursor: pointer;
     box-sizing: content-box;
     padding: 2px 4px;
@@ -369,18 +370,18 @@ body.wtm-thinkicon #chat .wtm-think-toggle {
     opacity: 0.9;
 }
 
-body.wtm-thinkicon #chat .mes:has(.mes_reasoning_details[open]) .wtm-think-toggle {
+body.wtm-thinkicon:not(.no-modelIcons):not(.documentstyle) #chat .mes:has(.mes_reasoning_details[open]) .wtm-think-toggle {
     background-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 30%, transparent);
     border-color: var(--SmartThemeQuoteColor);
     opacity: 1;
 }
 
-body.wtm-thinkicon #chat .wtm-think-toggle:focus-visible {
+body.wtm-thinkicon:not(.no-modelIcons):not(.documentstyle) #chat .wtm-think-toggle:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor);
     outline-offset: 1px;
 }
 
-body.wtm-thinkicon #chat .wtm-think-chevron {
+body.wtm-thinkicon:not(.no-modelIcons):not(.documentstyle) #chat .wtm-think-chevron {
     cursor: pointer;
     align-self: center;
     margin-left: 3px;
@@ -389,12 +390,13 @@ body.wtm-thinkicon #chat .wtm-think-chevron {
     transition: none;
 }
 
-body.wtm-thinkicon #chat .mes:has(.mes_reasoning_details[open]) .wtm-think-chevron {
+body.wtm-thinkicon:not(.no-modelIcons):not(.documentstyle) #chat .mes:has(.mes_reasoning_details[open]) .wtm-think-chevron {
     transform: rotate(180deg);
 }
 
-/* Core's no-modelIcons rule hides the icon; never leave its chevron behind. */
-body.no-modelIcons #chat .wtm-think-chevron {
+/* Core hides the icon (a theme can turn Model Icons off; Document style hides it): never leave the
+   chevron behind. */
+body:is(.no-modelIcons, .documentstyle) #chat .wtm-think-chevron {
     display: none;
 }
 
