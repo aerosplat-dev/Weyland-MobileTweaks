@@ -213,3 +213,144 @@ body.wtm-mesbg #chat .mes .mes_text {
 body.wtm-mesbg #chat .mes[is_user="true"] .mes_block {
     background-color: var(--SmartThemeUserMesBlurTintColor) !important;
 }
+
+/* ---- Message number and tokens beside the name ---- */
+/* Core's own number and token count (left of the message) stay in place, hidden; the pill copies them. */
+body.wtm-mesmeta #chat .mesAvatarWrapper .mesIDDisplay,
+body.wtm-mesmeta #chat .mesAvatarWrapper .tokenCounterDisplay {
+    display: none;
+}
+
+body.wtm-mesmeta #chat .wtm-mes-meta {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    align-self: center;
+    justify-content: center;
+    gap: 0;
+    /* The name row lines its items up on their text baseline, and the pill is taller than the name.
+       A fixed height with equal negative margins keeps the pill out of the row's height, so it
+       centers on the row (and the name) without moving anything else. */
+    box-sizing: border-box;
+    height: 2.6em;
+    margin: -1.3em 0.5em -1.3em 0;
+    padding: 0.15em 0.55em;
+    border-radius: 0.8em;
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 12%, transparent);
+    font-size: calc(var(--mainFontSize) * 0.72);
+    font-weight: 600;
+    line-height: 1.15;
+    opacity: 0.8;
+    cursor: default;
+    white-space: nowrap;
+}
+
+body.wtm-mesmeta #chat .wtm-mes-meta > span:empty,
+body.no-mesIDDisplay #chat .wtm-mes-meta > .wtm-mes-id,
+body.no-tokenCount #chat .wtm-mes-meta > .wtm-mes-tokens,
+body.no-mesIDDisplay.no-tokenCount #chat .wtm-mes-meta,
+body.wtm-mesmeta #chat .wtm-mes-meta:not(:has(> span:not(:empty))) {
+    display: none;
+}
+
+body:not(.wtm-mesmeta) #chat .wtm-mes-meta {
+    display: none;
+}
+
+/* One row for the pill, name, timestamp and model icon. Core gives that group a zero starting width
+   (flex: 1), so it squeezes; starting it at its content width lets the header row wrap instead: when
+   the message (or edit) buttons do not fit beside the name, they move to a line of their own above
+   it, on the left (wrap-reverse stacks the later line on top; it also flips the cross axis, so core's
+   top alignment is flex-end here). Only when the name group alone is wider than the message does
+   the timestamp get an ellipsis. */
+body.wtm-thinkicon #chat .mes_block > .ch_name {
+    flex-wrap: wrap-reverse;
+    align-items: flex-end;
+    row-gap: 8px;
+}
+
+body.wtm-thinkicon #chat .mes_block > .ch_name > .flex-container {
+    flex: 1 1 auto;
+}
+body:is(.wtm-mesmeta, .wtm-thinkicon) #chat .ch_name > .flex-container {
+    min-width: 0;
+}
+
+body:is(.wtm-mesmeta, .wtm-thinkicon) #chat .ch_name > .flex-container > .flex-container {
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+body:is(.wtm-mesmeta, .wtm-thinkicon) #chat .ch_name .name_text {
+    flex-shrink: 0;
+}
+
+body:is(.wtm-mesmeta, .wtm-thinkicon) #chat .ch_name .timestamp {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+body:is(.wtm-mesmeta, .wtm-thinkicon) #chat .ch_name .timestamp-icon,
+body:is(.wtm-mesmeta, .wtm-thinkicon) #chat .ch_name .wtm-think-chevron {
+    flex-shrink: 0;
+}
+
+/* ---- Model icon shows the thinking ---- */
+/* Always on: Model Icons are kept on, so their option is hidden from User Settings. */
+body.wtm-thinkicon label[for="messageModelIconEnabled"] {
+    display: none !important;
+}
+
+/* Core's "Thought for..." row goes, also while the message is being edited; the block itself shows
+   only while open. Its copy, edit and collapse buttons stay in the row above the open thinking. */
+body.wtm-thinkicon #chat .mes.wtm-has-think .mes_reasoning_header {
+    display: none;
+}
+
+body.wtm-thinkicon #chat .mes.wtm-has-think .mes_reasoning_details:not([open]) {
+    display: none;
+}
+
+body.wtm-thinkicon #chat .mes.wtm-has-think .mes_reasoning_summary {
+    justify-content: flex-end;
+}
+
+body.wtm-thinkicon #chat .wtm-think-toggle {
+    cursor: pointer;
+    box-sizing: content-box;
+    padding: 2px 4px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 35%, transparent);
+    border-radius: 0.7em;
+    opacity: 0.9;
+}
+
+body.wtm-thinkicon #chat .mes:has(.mes_reasoning_details[open]) .wtm-think-toggle {
+    background-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 30%, transparent);
+    border-color: var(--SmartThemeQuoteColor);
+    opacity: 1;
+}
+
+body.wtm-thinkicon #chat .wtm-think-toggle:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor);
+    outline-offset: 1px;
+}
+
+body.wtm-thinkicon #chat .wtm-think-chevron {
+    cursor: pointer;
+    align-self: center;
+    margin-left: 3px;
+    font-size: calc(var(--mainFontSize) * 0.6);
+    opacity: 0.8;
+    transition: none;
+}
+
+body.wtm-thinkicon #chat .mes:has(.mes_reasoning_details[open]) .wtm-think-chevron {
+    transform: rotate(180deg);
+}
+
+/* Core's no-modelIcons rule hides the icon; never leave its chevron behind. */
+body.no-modelIcons #chat .wtm-think-chevron {
+    display: none;
+}

@@ -21,6 +21,20 @@ by default.
 | **No menu animations** | Menus and panels open instantly instead of sliding. |
 | **Hide arrows in number fields** | Removes the small up and down arrows from number fields. |
 | **Message backgrounds** | Gives every chat message a solid, rounded background in your theme's message colors, whichever chat style you use, so text stays readable over any background image. |
+| **Message number and tokens beside the name** | Shows each message's number and token count in a small bubble just left of the name, instead of beside the avatar. They still follow the Message IDs and Token counts options in User Settings. |
+
+## Always on
+
+These have no switch:
+
+- **The model icon shows the thinking.** On a message with thinking, its model icon is a button
+  (with a small arrow) that shows or hides the thinking, in place of the "Thought for..." bar. You
+  can also focus it and press Enter or Space. This works while you edit the message too. Messages
+  without thinking keep a plain icon. Model icons
+  are kept on, so their option is hidden from User Settings. Messages already on screen when the
+  extension first runs get their icon the next time you open the chat.
+- **The message header fits any width.** When the message buttons (or the edit buttons) do not fit
+  beside the name, they move to a line of their own above it, on the left.
 
 ## Text size
 

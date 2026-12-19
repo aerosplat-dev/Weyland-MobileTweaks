@@ -194,6 +194,147 @@ export const scenarios = {
         return out;
     },
 
+    async 'message-header'(page) {
+        await openLongChat(page);
+        // This check needs the pill switch on (the restore puts the operator's own choice back).
+        await page.evaluate(() => { const box = document.getElementById('wtm-feature-messageMeta'); if (!box.checked) box.click(); });
+        // The operator keeps numbers and token counts off: show them in this page only, no settings write.
+        await page.evaluate(() => document.body.classList.remove('no-mesIDDisplay', 'no-tokenCount'));
+        await page.evaluate(() => document.querySelector('#chat .mes.wtm-has-think')?.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(800);
+        const out = {};
+        out.pill = await page.evaluate(() => {
+            const rows = [];
+            for (const mes of [...document.querySelectorAll('#chat .mes')].slice(-6)) {
+                const R = (e) => e.getBoundingClientRect();
+                const badge = mes.querySelector('.ch_name .wtm-mes-meta'), name = mes.querySelector('.name_text');
+                const id = badge?.querySelector('.wtm-mes-id'), tok = badge?.querySelector('.wtm-mes-tokens');
+                rows.push({
+                    mesid: mes.getAttribute('mesid'), badge: Boolean(badge),
+                    left: badge ? R(badge).right <= R(name).left + 1 : false,
+                    midDiff: badge ? Math.abs((R(badge).top + R(badge).bottom) / 2 - (R(name).top + R(name).bottom) / 2) : null,
+                    stacked: id && tok && tok.textContent ? R(id).bottom <= R(tok).top + 1 : null,
+                    idText: id?.textContent, coreIdShown: getComputedStyle(mes.querySelector('.mesAvatarWrapper .mesIDDisplay')).display !== 'none',
+                    smaller: badge ? parseFloat(getComputedStyle(badge).fontSize) < parseFloat(getComputedStyle(name).fontSize) : null,
+                });
+            }
+            return rows;
+        });
+        for (const r of out.pill) {
+            expect(r.badge && r.left, `#${r.mesid}: pill missing or not left of the name`);
+            expect(r.midDiff <= 2, `#${r.mesid}: pill not centered on the name (${r.midDiff}px)`);
+            expect(r.stacked !== false, `#${r.mesid}: number and tokens not stacked`);
+            expect(r.idText === `#${r.mesid}`, `#${r.mesid}: pill says ${r.idText}`);
+            expect(!r.coreIdShown && r.smaller, `#${r.mesid}: core's number still shown, or pill text not smaller`);
+        }
+        const state = () => page.evaluate(() => {
+            const mes = document.querySelector('#chat .mes.wtm-has-think');
+            const icon = mes.querySelector('.wtm-think-toggle'), details = mes.querySelector('.mes_reasoning_details');
+            return {
+                open: details.open, expanded: icon.getAttribute('aria-expanded'), tip: icon.querySelector('title')?.textContent,
+                headerShown: mes.querySelector('.mes_reasoning_header').getClientRects().length > 0,
+                thinkingShown: mes.querySelector('.mes_reasoning').getClientRects().length > 0,
+                actionsShown: mes.querySelector('.mes_reasoning_copy').getClientRects().length > 0,
+                labelHidden: getComputedStyle(document.querySelector('label[for="messageModelIconEnabled"]')).display === 'none',
+                plainIcons: [...document.querySelectorAll('#chat .mes:not(.wtm-has-think) .timestamp-icon')].map(i => i.getAttribute('role')),
+            };
+        });
+        out.row = await page.evaluate(() => {
+            const mes = document.querySelector('#chat .mes.wtm-has-think');
+            const mid = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+            const block = mes.querySelector('.mes_block').getBoundingClientRect(), icon = mes.querySelector('.wtm-think-toggle').getBoundingClientRect();
+            return { nameIcon: Math.abs(mid(mes.querySelector('.name_text')) - mid(mes.querySelector('.wtm-think-toggle'))), inside: icon.right <= block.right && icon.left >= block.left };
+        });
+        expect(out.row.nameIcon <= 4 && out.row.inside, `model icon not on the name row: ${JSON.stringify(out.row)}`);
+        const icon = page.locator('#chat .mes.wtm-has-think .wtm-think-toggle').first();
+        out.closed = await state();
+        expect(!out.closed.open && !out.closed.headerShown && !out.closed.thinkingShown, `closed: ${JSON.stringify(out.closed)}`);
+        expect(out.closed.expanded === 'false' && /^Show thinking/.test(out.closed.tip), `closed label: ${out.closed.expanded} / ${out.closed.tip}`);
+        expect(out.closed.labelHidden, 'Model Icons option still in User Settings');
+        expect(out.closed.plainIcons.every(r => r === null), 'icon without thinking became a button');
+        await icon.click();
+        await page.waitForTimeout(300);
+        out.opened = await state();
+        expect(out.opened.open && out.opened.thinkingShown && !out.opened.headerShown && out.opened.actionsShown, `after click: ${JSON.stringify(out.opened)}`);
+        expect(out.opened.expanded === 'true' && /^Hide thinking/.test(out.opened.tip), `open label: ${out.opened.expanded} / ${out.opened.tip}`);
+        await page.locator('#chat .mes.wtm-has-think .ch_name').first().screenshot({ path: `${scratch}header-open-${engine}-${profile}-${streamlined ? 'sui' : 'full'}.png` });
+        await icon.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(300);
+        out.keyClosed = (await state()).open;
+        expect(out.keyClosed === false, 'Enter did not close the thinking');
+        await page.keyboard.press(' ');
+        await page.waitForTimeout(300);
+        out.spaceOpened = (await state()).open;
+        expect(out.spaceOpened === true, 'Space did not open the thinking');
+        await icon.click();
+        // Idle: nothing in the chat should keep changing once the page settles.
+        out.idleMutations = await page.evaluate(() => new Promise((done) => {
+            let n = 0;
+            const o = new MutationObserver((list) => { n += list.length; });
+            setTimeout(() => {
+                o.observe(document.getElementById('chat'), { subtree: true, childList: true, attributes: true, characterData: true });
+                setTimeout(() => { o.disconnect(); done(n); }, 2000);
+            }, 500);
+        }));
+        expect(out.idleMutations === 0, `${out.idleMutations} chat mutations while idle`);
+        await shot(page, 'header');
+        // Editing the message keeps the icon as the toggle: core's row stays hidden.
+        await page.evaluate(() => document.querySelector('#chat .mes.wtm-has-think .mes_edit').click());
+        await page.waitForTimeout(600);
+        out.editing = await state();
+        await icon.click();
+        await page.waitForTimeout(300);
+        const editOpened = await state();
+        out.editing = { closedHeader: out.editing.headerShown, openedHeader: editOpened.headerShown, opened: editOpened.open, actions: editOpened.actionsShown, textarea: await page.locator('#curEditTextarea').count() };
+        expect(out.editing.textarea === 1, 'edit box did not open');
+        expect(!out.editing.closedHeader && !out.editing.openedHeader && out.editing.opened && out.editing.actions, `while editing: ${JSON.stringify(out.editing)}`);
+        await icon.click();
+        await page.evaluate(() => document.querySelector('#chat .mes.wtm-has-think .mes_edit_cancel').click());
+        await page.waitForTimeout(400);
+        // The header row: message buttons either fit beside the name group (timestamp not cut short) or
+        // move to their own line, on the left. Never overlapping.
+        const header = () => page.evaluate(() => [...document.querySelectorAll('#chat .mes')].slice(-6).map((mes) => {
+            const R = (e) => e.getBoundingClientRect();
+            const row = mes.querySelector('.ch_name'), group = row.querySelector(':scope > .flex-container'), buttons = row.querySelector(':scope > .mes_buttons'), ts = row.querySelector('.timestamp');
+            const g = R(group), b = R(buttons), r = R(row);
+            if (!b.width) return { mesid: mes.getAttribute('mesid'), skip: true };
+            const below = b.bottom <= g.top + 1; // moved: on its own line above the name group
+            const gap = below ? g.top - b.bottom : null;
+            const nameBox = R(row.querySelector('.name_text')), last = row.querySelector('.wtm-think-chevron') ?? ts;
+            return { mesid: mes.getAttribute('mesid'), below, overlap: !below && b.left < R(last).right - 0.5, leftAligned: Math.abs(b.left - r.left) <= 2, gap, sameLine: b.top < g.bottom && b.bottom > g.top, truncated: ts.scrollWidth > ts.clientWidth + 1 && !below, nameLeft: nameBox.left };
+        }));
+        const checkHeader = (rows, tag) => {
+            for (const h of rows) {
+                if (h.skip) continue;
+                expect(!h.overlap, `${tag} #${h.mesid}: buttons overlap the name row`);
+                expect(!h.below || h.leftAligned, `${tag} #${h.mesid}: buttons moved up but not on the left`);
+                expect(!h.below || h.gap >= 6, `${tag} #${h.mesid}: only ${h.gap}px between the buttons and the name`);
+                expect(h.below || h.sameLine, `${tag} #${h.mesid}: buttons neither beside nor above the name`);
+                expect(!h.truncated, `${tag} #${h.mesid}: timestamp cut short while the buttons share its line`);
+            }
+        };
+        out.header = await header();
+        checkHeader(out.header, 'as is');
+        await page.evaluate(() => { for (const b of [...document.querySelectorAll('#chat .mes .mes_block')].slice(-6)) b.style.maxWidth = '250px'; });
+        await page.waitForTimeout(200);
+        out.narrow = await header();
+        checkHeader(out.narrow, 'narrow');
+        expect(out.narrow.some(h => h.below), 'squeezed to 250px, no message moved its buttons up');
+        await page.evaluate(() => { for (const b of document.querySelectorAll('#chat .mes .mes_block')) b.style.removeProperty('max-width'); });
+        await page.locator('#chat .mes .ch_name').last().scrollIntoViewIfNeeded();
+        await page.evaluate(() => document.getElementById('wtm-feature-messageMeta').click());
+        await page.waitForTimeout(400);
+        out.off = await page.evaluate(() => {
+            const mes = document.querySelector('#chat .mes.reasoning');
+            return { pills: document.querySelectorAll('.wtm-mes-meta').length, coreId: getComputedStyle(mes.querySelector('.mesIDDisplay')).display !== 'none' };
+        });
+        expect(out.off.pills === 0 && out.off.coreId, `pill switched off: ${JSON.stringify(out.off)}`);
+        await page.evaluate(() => document.getElementById('wtm-feature-messageMeta').click());
+        await page.waitForTimeout(2500);
+        return out;
+    },
+
     async 'menu-fit'(page) {
         await openLongChat(page);
         const out = {};

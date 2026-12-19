@@ -8,11 +8,12 @@ test('MODULE_NAME and FEATURES match the spec', () => {
         ['textSize', 'wtm-textsize'], ['keyboard', 'wtm-keyboard'], ['topBar', 'wtm-topbar'],
         ['inputLayout', 'wtm-input'], ['hideScrollbars', 'wtm-noscrollbars'], ['menuFit', 'wtm-menufit'],
         ['noMenuAnimations', 'wtm-noanim'], ['hideNumberArrows', 'wtm-nospin'], ['messageBackground', 'wtm-mesbg'],
+        ['messageMeta', 'wtm-mesmeta'],
     ]);
     assert.deepEqual(FEATURES.map(f => f.label), [
         'Text size per device', 'Keyboard and scroll fixes', 'Centered top bar', 'Phone input layout',
         'Hide scrollbars on narrow screens', 'Menus fit the screen', 'No menu animations', 'Hide arrows in number fields',
-        'Message backgrounds',
+        'Message backgrounds', 'Message number and tokens beside the name',
     ]);
 });
 
@@ -41,7 +42,7 @@ test('featureClasses maps exactly the enabled features', () => {
     const s = structuredClone(defaultSettings);
     s.features.topBar = false;
     s.features.menuFit = false;
-    assert.deepEqual(featureClasses(s), ['wtm-textsize', 'wtm-keyboard', 'wtm-input', 'wtm-noscrollbars', 'wtm-noanim', 'wtm-nospin', 'wtm-mesbg']);
+    assert.deepEqual(featureClasses(s), ['wtm-textsize', 'wtm-keyboard', 'wtm-input', 'wtm-noscrollbars', 'wtm-noanim', 'wtm-nospin', 'wtm-mesbg', 'wtm-mesmeta']);
 });
 
 test('getSettings back-fills a feature added after the user installed (on by default)', () => {

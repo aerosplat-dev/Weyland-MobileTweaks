@@ -349,3 +349,28 @@ scroll-container padding with (a).
   radius and Moonlit's padding.
 - **Moonlit Echoes is out of the test suite.** Only official extensions matter for conflicts;
   Moonlit will be uninstalled once this extension is finished.
+
+## 11. Operator review 4 (2026-12-19): message header
+
+- **Message number and tokens beside the name (new switch, on by default).** The extension adds its
+  own pill (`.wtm-mes-meta`) just before `.name_text`: number above token count, smaller text,
+  vertically centered on the name (fixed height with equal negative margins, so the baseline-aligned
+  row keeps its height). It copies the text of core's `.mesIDDisplay`/`.tokenCounterDisplay`, which
+  stay in place hidden, and follows them with a MutationObserver. Core's `no-mesIDDisplay` /
+  `no-tokenCount` toggles still apply.
+- **Model icon shows the thinking (always on, no switch: operator ruling).** On a message with non-empty
+  thinking and a model icon (`.timestamp-icon`), the icon gets `role=button`, `tabindex=0`,
+  `aria-expanded`, a label in its `<title>` ("Show/Hide thinking (Thought for...)") and an added
+  chevron; click, Enter or Space toggles `details.mes_reasoning_details.open`. Core's
+  "Thought for..." header is hidden and the block shows only while open (its copy/edit/collapse
+  buttons stay in the summary row), also while the message is being edited (operator ruling).
+  Fallbacks to core: no thinking, or no icon. At load the extension turns core's Model Icons on through
+  `#messageModelIconEnabled` (its `input` handler saves) and hides that option from User Settings
+  (Streamlined already hides it).
+- **Header wraps instead of clipping (always on).** The name group (pill, name, timestamp, icon)
+  starts at its content width (`flex: 1 1 auto` instead of core's `flex: 1`) inside a wrapping
+  `.ch_name` (`wrap-reverse`, `align-items: flex-end` for core's top alignment, 8px row gap), so
+  when the message or edit buttons do not fit beside it they move to their own line above the name,
+  left aligned. The group itself does not wrap; only if it alone is wider than the message does the
+  timestamp take an ellipsis.
+- All writes from both observers are skipped when nothing changes (idle chat: 0 mutations).

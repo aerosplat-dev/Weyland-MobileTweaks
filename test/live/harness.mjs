@@ -180,6 +180,7 @@ const TEST_TOUCHED = [
     ['extension_settings', 'quickReplyV2', 'characterConfigs'],
     ['user_avatar'],
     ['power_user', 'default_persona'],
+    ['power_user', 'timestamp_model_icon'],
 ];
 
 export function restoreSettings() {

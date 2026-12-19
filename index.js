@@ -5,6 +5,8 @@ import { createViewportTracker } from './lib/runtime/viewport.js';
 import { createChatKeeper } from './lib/runtime/chatKeeper.js';
 import { createCaretKeeper } from './lib/runtime/caretKeeper.js';
 import { createPageSlideGuard } from './lib/runtime/pageSlide.js';
+import { createMessageMeta } from './lib/runtime/messageMeta.js';
+import { createThinkingToggle } from './lib/runtime/thinkingToggle.js';
 import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, readTextSize, writeTextSize, clearTextSize } from './lib/textSize.js';
 import { mountTextSizeControl } from './lib/ui/textSizeControl.js';
 
@@ -115,6 +117,32 @@ features.keyboard = {
     },
 };
 
+// Message number and token count in a pill beside the name.
+let messageMeta = null;
+features.messageMeta = {
+    start() {
+        const chat = document.getElementById('chat');
+        if (chat) messageMeta = createMessageMeta({ win: window, doc: document, chat });
+    },
+    stop() {
+        messageMeta?.destroy();
+        messageMeta = null;
+    },
+};
+// Always on (operator ruling, no switch): the model icon shows and hides the thinking. It needs core's
+// Model Icons on, so they are switched on through core's own control and the option is hidden.
+const THINK_CLASS = 'wtm-thinkicon';
+function startThinkingToggle() {
+    document.body.classList.add(THINK_CLASS);
+    const box = document.getElementById('messageModelIconEnabled');
+    if (box && !box.checked) {
+        box.checked = true;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const chat = document.getElementById('chat');
+    if (chat) createThinkingToggle({ win: window, doc: document, chat });
+}
+
 function detectDevice() {
     return classifyDevice({
         coarsePointer: window.matchMedia('(pointer: coarse)').matches,
@@ -158,6 +186,11 @@ function init() {
     window.screen.orientation?.addEventListener('change', applyDeviceClass);
     window.addEventListener('resize', applyDeviceClass);
     for (const f of FEATURES) setFeature(f.key, settings.features[f.key]);
+    try {
+        startThinkingToggle();
+    } catch (error) {
+        logError('Starting the thinking toggle', error);
+    }
     try {
         mountSettingsPanel({ doc: document, settings, onToggle });
     } catch (error) {
