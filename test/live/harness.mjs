@@ -50,8 +50,7 @@ export function platformOf(engine, profileName) {
 export const IOS_TEST_CONDITION = '--wtm-test-ios: 1';
 
 /**
- * Opens a logged-in page. streamlined: undefined keeps the operator's layout. Only official extensions
- * matter for conflicts, so the third-party Moonlit Echoes theme is always kept out of test sessions.
+ * Opens a logged-in page. streamlined: undefined keeps the operator's layout.
  */
 
 export async function openSession(engine, profileName, { streamlined, init } = {}) {
@@ -85,7 +84,6 @@ export async function openSession(engine, profileName, { streamlined, init } = {
     }, { w: profile.width, h: profile.height, coarse: Boolean(profile.touch) });
     if (init) await context.addInitScript(init); // a scenario's own stubs, installed before the app loads
 
-    await page.route(/MoonlitEchoesTheme/, r => r.abort());
     if (platformOf(engine, profileName) === 'ios') {
         // Every iPhone/iPad browser applies core's iOS-only block, @supports (-webkit-touch-callout: none),
         // which no test engine matches (Android browsers don't either). Serve mobile-styles.css with that
@@ -206,6 +204,8 @@ const TEST_TOUCHED = [
     ['extension_settings', 'disabledExtensions'],
     ['extension_settings', 'quickReplyV2', 'characterConfigs'],
     ['user_avatar'],
+    // Opening a chat or going back to the home screen changes which character opens on load.
+    ['active_character'],
     ['power_user', 'default_persona'],
     ['power_user', 'timestamp_model_icon'],
     // The official Weyland QR startup turns its Mobile set on for phones/tablets and off for desktop.

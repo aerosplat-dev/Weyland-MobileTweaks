@@ -30,6 +30,19 @@ const chatSettled = (page) => page.evaluate(() => new Promise((resolve) => {
     requestAnimationFrame(tick);
 }));
 const expect = (cond, msg) => { if (!cond) failures.push(msg); };
+/** The home screen's #chat scrollTop: now, after the layout gets 80px shorter, and after it is back. */
+const homeAfterResize = async (page) => {
+    const vp = page.viewportSize();
+    const top = () => page.evaluate(() => Math.round(document.getElementById('chat').scrollTop));
+    const seen = [await top()];
+    await page.setViewportSize({ width: vp.width, height: vp.height - 80 });
+    await page.waitForTimeout(500);
+    seen.push(await top());
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(500);
+    seen.push(await top());
+    return seen;
+};
 const setClass = (page, cls, on) => page.evaluate(([c, o]) => document.body.classList.toggle(c, o), [cls, on]);
 const bodyClasses = (page) => page.evaluate(() => [...document.body.classList].filter(c => c.startsWith('wtm-')));
 /**
@@ -87,6 +100,10 @@ export const scenarios = {
             return { welcome: Boolean(document.querySelector('#chat .welcomePanel')), narrow: innerWidth <= 1000 || document.body.matches('.wtm-device-phone, .wtm-device-tablet'), gap: +(innerHeight - Math.max(...shown.map(e => e.getBoundingClientRect().bottom))).toFixed(2) };
         });
         if (home.welcome && home.narrow) expect(Math.abs(home.gap) <= 0.5, `home screen: ${home.gap}px of page background below the bottom panel`);
+        if (home.welcome) {
+            const homeScroll = await homeAfterResize(page);
+            expect(homeScroll.every(t => t <= 1), `home screen scrolled down after a resize: ${homeScroll}`);
+        }
         if (streamlined !== undefined) expect(env.streamlined === streamlined, `layout is not ${streamlined ? 'Streamlined' : 'full'}`);
         return { env, classes };
     },
@@ -225,6 +242,18 @@ export const scenarios = {
                 if (!m) continue;
                 expect(m.block === r[`${who}Tint`] && m.radius === '15px', `${style} ${who}: block ${m.block} (${m.radius}) instead of ${r[`${who}Tint`]}`);
                 expect(m.row === 'rgba(0, 0, 0, 0)' && m.rowShadow === 'none', `${style} ${who}: message row keeps ${m.row} / ${m.rowShadow}`);
+            }
+            // The last message's swipe arrow and counter sit inside its background, below its text.
+            const sw = out[`${style}Swipes`] = await page.evaluate(() => {
+                const mes = document.querySelector('#chat .last_mes');
+                const R = (e) => { if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+                const text = mes.querySelector('.mes_text'), pad = parseFloat(getComputedStyle(text).paddingBottom);
+                return { block: R(mes.querySelector('.mes_block')), parts: [R(mes.querySelector('.swipe_right')), R(mes.querySelector('.swipes-counter'))].filter(Boolean), textBottom: R(text).b - pad };
+            });
+            for (const p of sw.parts) {
+                const b = sw.block;
+                expect(p.l >= b.l - 1 && p.r <= b.r + 1 && p.t >= b.t - 1 && p.b <= b.b + 1, `${style}: swipe control ${JSON.stringify(p)} outside the message background ${JSON.stringify(b)}`);
+                expect(p.t >= sw.textBottom - 1, `${style}: swipe control (top ${p.t}) over the message text (bottom ${sw.textBottom})`);
             }
         }
         await page.evaluate(() => document.getElementById('wtm-feature-messageBackground').click());
@@ -637,7 +666,6 @@ export const scenarios = {
                 fontScaleHidden: document.getElementById('font_scale').closest('.flex-container').classList.contains('wtm-hidden'),
                 control: document.getElementById('wtm-text-size')?.value ?? null,
                 detected: document.querySelector('#wtm-text-size-block .wtm-text-size-meta')?.textContent ?? null,
-                moonlitNote: document.getElementById('wtm-text-size-moonlit') ? !document.getElementById('wtm-text-size-moonlit').hidden : null,
                 body: fs('body'), mes: fs('#chat .mes_text'), input: fs('#send_textarea'), icon: fs('.drawer-icon'),
                 topBar: document.getElementById('top-bar').getBoundingClientRect().height,
                 sendBtn: parseFloat(getComputedStyle(document.getElementById('send_but')).fontSize),
@@ -654,7 +682,6 @@ export const scenarios = {
         // Only engines that implement text-size-adjust (mobile browsers; Chromium) can show it.
         if (out.start.adjustSupported) expect(out.start.adjust.trim() === '100%', `text-size-adjust ${out.start.adjust}`);
         else out.adjustNote = `${engine} does not implement text-size-adjust; not verifiable here`;
-        expect(out.start.moonlitNote === false, 'Moonlit note shown without Moonlit');
 
         await setSize(12);
         out.at12 = await sizes();
@@ -763,6 +790,14 @@ export const scenarios = {
             expect(out[k].id === out.before.id && Math.abs(out[k].into - out.before.into) <= 4,
                 `${k}: bottom edge ${out[k].id}+${Math.round(out[k].into)} vs before ${out.before.id}+${Math.round(out.before.into)}`);
         }
+        // Leaving the chat (at its bottom) for the home screen: the home screen stays at its top.
+        await page.evaluate(() => { document.activeElement?.blur(); const c = document.getElementById('chat'); c.scrollTop = c.scrollHeight; });
+        await page.waitForTimeout(400);
+        await page.evaluate(() => SillyTavern.getContext().executeSlashCommandsWithOptions('/closechat'));
+        await page.waitForFunction(() => document.querySelector('#chat .welcomePanel'), null, { timeout: 15000 });
+        await page.waitForTimeout(800);
+        out.home = await homeAfterResize(page);
+        expect(out.home.every(t => t <= 1), `home screen scrolled down after leaving the chat: ${out.home}`);
         return out;
     },
 

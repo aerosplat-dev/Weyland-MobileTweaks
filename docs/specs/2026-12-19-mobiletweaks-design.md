@@ -504,3 +504,18 @@ scroll-container padding with (a).
   restyles it (heading hidden, one line tall, "Active Items: N" label on the browser's own picker,
   none over desktop's tag picker). This supersedes the title-row placement and the "picker wraps when
   narrow" container-query design above.
+
+### 17. Operator reports after the Moonlit removal (2026-12-19)
+
+- Moonlit Echoes is gone from this deployment (extension, settings and theme style); Mobile Tweaks
+  no longer detects it or notes it beside the text size control.
+- Home screen scrolled to its bottom: the chat keeper treated a chat with no message at the bottom
+  edge (the home screen) as "at the bottom", so the next resize pinned it there. In Streamlined UI
+  the home screen hides the input in the same frame it fills #chat, so that resize came right after
+  every load and every return home. The keeper now keeps the scroll position itself when there is no
+  message at the edge or the view is at the very top, and re-reads its place (and the size it
+  counts from) whenever #chat's content is replaced, so nothing carries over from the previous view.
+- Swipe arrow and counter: core pins them to the message row's bottom-right corner, outside the
+  message background. With message backgrounds on they sit side by side inside the background's
+  bottom-right corner (clear of Document style's 30px right gutter), and every message that shows
+  them keeps 20px under its text.

@@ -15,8 +15,21 @@ test('captureAnchor picks the message at the bottom edge', () => {
     assert.deepEqual(captureAnchor({ scrollTop: 400, clientHeight: 300, scrollHeight: 1200, items }), { atBottom: false, id: '2', offset: 100 });
 });
 
-test('captureAnchor with no messages above the bottom edge falls back to at-bottom', () => {
-    assert.deepEqual(captureAnchor({ scrollTop: 0, clientHeight: 100, scrollHeight: 1200, items: [] }), { atBottom: true });
+test('captureAnchor with no messages above the bottom edge keeps the scroll position (home screen)', () => {
+    assert.deepEqual(captureAnchor({ scrollTop: 0, clientHeight: 100, scrollHeight: 1200, items: [] }), { atBottom: false, scrollTop: 0 });
+    assert.deepEqual(captureAnchor({ scrollTop: 40, clientHeight: 100, scrollHeight: 1200, items: [{ id: '0', top: 500 }] }), { atBottom: false, scrollTop: 40 });
+});
+
+test('captureAnchor at the very top keeps the top', () => {
+    assert.deepEqual(captureAnchor({ scrollTop: 0, clientHeight: 300, scrollHeight: 1200, items }), { atBottom: false, scrollTop: 0 });
+    assert.deepEqual(captureAnchor({ scrollTop: 2, clientHeight: 300, scrollHeight: 1200, items }), { atBottom: false, scrollTop: 0 });
+    assert.deepEqual(captureAnchor({ scrollTop: 3, clientHeight: 300, scrollHeight: 1200, items }), { atBottom: false, id: '1', offset: 3 });
+});
+
+test('anchorScrollTop puts a kept scroll position back, within range', () => {
+    assert.equal(anchorScrollTop({ atBottom: false, scrollTop: 0 }, { clientHeight: 100, scrollHeight: 1200, topOf: () => null }), 0);
+    assert.equal(anchorScrollTop({ atBottom: false, scrollTop: 120 }, { clientHeight: 100, scrollHeight: 1200, topOf: () => null }), 120);
+    assert.equal(anchorScrollTop({ atBottom: false, scrollTop: 5000 }, { clientHeight: 100, scrollHeight: 1200, topOf: () => null }), 1100);
 });
 
 test('anchorScrollTop restores the same bottom-edge message after a shrink', () => {

@@ -11,8 +11,7 @@ body.wtm-textsize .wtm-hidden {
     display: none !important;
 }
 
-body.wtm-textsize #wtm-text-size-block .wtm-text-size-meta,
-body.wtm-textsize #wtm-text-size-block .wtm-text-size-moonlit {
+body.wtm-textsize #wtm-text-size-block .wtm-text-size-meta {
     opacity: 0.7;
     text-align: center;
 }
@@ -263,6 +262,31 @@ body.wtm-mesbg #chat .mes .mes_text {
 
 body.wtm-mesbg #chat .mes[is_user="true"] .mes_block {
     background-color: var(--SmartThemeUserMesBlurTintColor) !important;
+}
+
+/* Swipe arrow and counter: core pins them to the message row's bottom-right corner, which the
+   background no longer reaches. They go inside the background's corner, side by side ("1/1 >"), and
+   messages that show them keep that much room under their text. */
+body.wtm-mesbg #chat .mes .swipeRightBlock {
+    right: 8px;
+    bottom: calc(10px + 4px);
+    flex-direction: row-reverse;
+    align-items: center;
+}
+
+/* Document style keeps 30px free right of the background. */
+body.wtm-mesbg.documentstyle #chat .mes .swipeRightBlock {
+    right: calc(30px + 8px);
+}
+
+body.wtm-mesbg #chat .mes.last_mes:not(.smallSysMes),
+body.wtm-mesbg.swipeAllMessages #chat .mes:not(.smallSysMes) {
+    padding-bottom: 10px !important;
+}
+
+body.wtm-mesbg #chat .mes.last_mes .mes_block,
+body.wtm-mesbg.swipeAllMessages #chat .mes .mes_block {
+    padding-bottom: 20px;
 }
 
 /* ---- Message number and tokens beside the name ---- */
