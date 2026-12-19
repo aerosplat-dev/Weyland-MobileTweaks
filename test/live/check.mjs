@@ -752,6 +752,44 @@ export const scenarios = {
         return out;
     },
 
+    // Switch layouts with the real Weyland UI Switch button (it saves and reloads), check every feature
+    // class and the text size after the reload, then switch back. Run without --streamlined/--full: the
+    // harness's layout override would undo the switch on reload.
+    async 'ui-switch'(page) {
+        const read = () => page.evaluate((name) => ({
+            streamlined: document.body.classList.contains('streamlined-ui'),
+            classes: [...document.body.classList].filter(c => c.startsWith('wtm-') && !c.startsWith('wtm-device-') && !c.startsWith('wtm-kb')).sort(),
+            saved: SillyTavern.getContext().extensionSettings[name],
+            size: document.body.style.getPropertyValue('--mainFontSize'),
+            stored: localStorage.getItem('wtm:textSize'),
+        }), MODULE_NAME);
+        // A stored size makes the check meaningful: it must survive the reload.
+        await page.evaluate(() => localStorage.setItem('wtm:textSize', '17'));
+        await page.reload();
+        await waitForApp(page);
+        const before = await read();
+        const expected = (r) => [...featureClasses(getSettings({ [MODULE_NAME]: structuredClone(r.saved) })), 'wtm-thinkicon'].sort();
+        const flip = async () => {
+            await page.evaluate(() => {
+                const b = document.getElementById('weyland_ui_switch');
+                if (!b) throw new Error('UI Switch button not found');
+                b.click();
+            });
+            await page.waitForEvent('load', { timeout: 60000 });
+            await waitForApp(page);
+            return read();
+        };
+        const after = await flip();
+        expect(after.streamlined !== before.streamlined, `UI Switch did not change the layout (streamlined ${before.streamlined})`);
+        expect(JSON.stringify(after.classes) === JSON.stringify(expected(after)), `after the switch: ${after.classes} vs ${expected(after)}`);
+        expect(after.size === '17px', `text size after the switch: ${after.size}`);
+        const back = await flip();
+        expect(back.streamlined === before.streamlined, 'switching back did not restore the layout');
+        expect(JSON.stringify(back.classes) === JSON.stringify(expected(back)), `after switching back: ${back.classes} vs ${expected(back)}`);
+        await page.evaluate(() => localStorage.removeItem('wtm:textSize'));
+        return { before: { streamlined: before.streamlined, size: before.size }, after: { streamlined: after.streamlined, size: after.size }, back: { streamlined: back.streamlined } };
+    },
+
     async caret(page) {
         const vp = page.viewportSize();
         const out = {};
@@ -991,7 +1029,22 @@ scenarios['ios-slide'].init = () => {
     };
 };
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === `file://${process.argv[1]}` && scenario === 'all') {
+    // Every scenario for one engine, profile and layout, each in its own process and session.
+    const { spawnSync } = await import('node:child_process');
+    const names = Object.keys(scenarios).filter(n => n !== 'ui-switch' || streamlined === undefined);
+    const results = names.map((name) => {
+        const run = spawnSync(process.execPath, [process.argv[1], engine, name, ...args.filter(a => a.startsWith('--'))], { encoding: 'utf8', timeout: 400000, env: process.env });
+        try {
+            const r = JSON.parse(run.stdout.trim().split('\n').at(-1));
+            return { scenario: name, ok: r.ok, failures: r.failures };
+        } catch {
+            return { scenario: name, ok: false, failures: [`crashed: ${(run.stderr || '').trim().split('\n').at(-1)}`] };
+        }
+    });
+    console.log(JSON.stringify({ engine, platform: platformOf(engine, profile), scenario: 'all', profile, streamlined, ok: results.every(r => r.ok), failures: results.filter(r => !r.ok).map(r => `${r.scenario}: ${r.failures.join('; ')}`), result: results.map(r => `${r.scenario}:${r.ok ? 'ok' : 'FAIL'}`) }));
+    process.exitCode = results.every(r => r.ok) ? 0 : 1;
+} else if (import.meta.url === `file://${process.argv[1]}`) {
     const { browser, page } = await openSession(engine, profile, { streamlined, init: scenarios[scenario]?.init });
     const platform = platformOf(engine, profile);
     const iosBlock = await page.evaluate((cond) => [...document.styleSheets].some(sh => { try { return [...sh.cssRules].some(r => r.conditionText === `(${cond})`); } catch { return false; } }), IOS_TEST_CONDITION);
