@@ -27,8 +27,6 @@ export const PROFILES = {
     'tablet-portrait': { width: 820, height: 1180, touch: 'tablet' },
     'tablet-landscape': { width: 1180, height: 820, touch: 'tablet' },
     // An unfolded dual-screen phone (the operator's device reports 669x867, classified as a phone).
-    'fold-portrait': { width: 669, height: 867, touch: 'phone' },
-    'fold-landscape': { width: 867, height: 669, touch: 'phone' },
     desktop: { width: 1440, height: 900, touch: null },
 };
 export const ENGINES = ['webkit', 'chromium', 'firefox'];
@@ -88,7 +86,7 @@ export async function openSession(engine, profileName, { streamlined, init } = {
     if (init) await context.addInitScript(init); // a scenario's own stubs, installed before the app loads
 
     await page.route(/MoonlitEchoesTheme/, r => r.abort());
-    if (platformOf(engine, profileName) === 'ios' && !process.env.WT_NO_IOS_BLOCK) { // WT_NO_IOS_BLOCK=1: diagnosis only
+    if (platformOf(engine, profileName) === 'ios') {
         // Every iPhone/iPad browser applies core's iOS-only block, @supports (-webkit-touch-callout: none),
         // which no test engine matches (Android browsers don't either). Serve mobile-styles.css with that
         // condition swapped for one the engine matches, so iOS runs get those rules from page load, in

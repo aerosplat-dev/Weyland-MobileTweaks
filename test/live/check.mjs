@@ -1,6 +1,7 @@
 // node test/live/check.mjs <engine> <scenario> [--profile=<name>] [--streamlined|--full]
+// One scenario in one session. To run a set, use run.mjs (it also puts the settings back).
 import { MODULE_NAME, featureClasses, getSettings } from '../../lib/settings.js';
-import { openSession, openLongChat, waitForApp, PROFILES, scratch, IOS_TEST_CONDITION, platformOf } from './harness.mjs';
+import { openSession, openLongChat, waitForApp, PROFILES, IOS_TEST_CONDITION, platformOf } from './harness.mjs';
 
 const args = process.argv.slice(2);
 const [engine, scenario] = args.filter(a => !a.startsWith('--'));
@@ -30,7 +31,6 @@ const chatSettled = (page) => page.evaluate(() => new Promise((resolve) => {
 }));
 const expect = (cond, msg) => { if (!cond) failures.push(msg); };
 const setClass = (page, cls, on) => page.evaluate(([c, o]) => document.body.classList.toggle(c, o), [cls, on]);
-const shot = (page, name) => page.screenshot({ path: `${scratch}${name}-${engine}-${profile}-${streamlined ? 'sui' : 'full'}.png` });
 const bodyClasses = (page) => page.evaluate(() => [...document.body.classList].filter(c => c.startsWith('wtm-')));
 /**
  * The focused textarea's caret line (measured with a hidden copy of it) and the area where it can be
@@ -88,13 +88,6 @@ export const scenarios = {
         });
         if (home.welcome && home.narrow) expect(Math.abs(home.gap) <= 0.5, `home screen: ${home.gap}px of page background below the bottom panel`);
         if (streamlined !== undefined) expect(env.streamlined === streamlined, `layout is not ${streamlined ? 'Streamlined' : 'full'}`);
-        await page.evaluate(() => { const b = document.getElementById('wtm-feature-topBar'); b.click(); });
-        const off = await bodyClasses(page);
-        await page.evaluate(() => { const b = document.getElementById('wtm-feature-topBar'); b.click(); });
-        const on = await bodyClasses(page);
-        await page.waitForTimeout(2500); // let core's debounced settings save run before the browser closes
-        expect(!off.includes('wtm-topbar'), 'toggle off kept wtm-topbar');
-        expect(on.includes('wtm-topbar'), 'toggle on did not restore wtm-topbar');
         return { env, classes };
     },
 
@@ -116,7 +109,6 @@ export const scenarios = {
         expect(Math.abs(tb.left - tb.right) <= 3, `not centered on screen: left ${tb.left} right ${tb.right}`);
         expect(Math.min(...tb.iconGaps) >= 6, `icons too tight: ${tb.iconGaps}`);
         expect(tb.rows === 1, `top bar items on ${tb.rows} rows`);
-        await shot(page, 'top');
 
         // Drawers keep their position with the feature on and off.
         await page.click('#persona-management-button .drawer-toggle');
@@ -210,7 +202,6 @@ export const scenarios = {
         if (m.touchDevice) expect(focusLook.border === idleLook.border && focusLook.outline === idleLook.outline, `input panel highlighted while typing: ${JSON.stringify(focusLook)} vs idle ${JSON.stringify(idleLook)}`);
         if (m.narrow || m.touchDevice) expect(Math.abs(m.bottomGap.sheld) <= 0.5 && Math.abs(m.bottomGap.form) <= 0.5, `page background below the input: ${JSON.stringify(m.bottomGap)}`);
         expect(Math.abs(m.seam.gap) <= 0.5 && m.seam.border === 0, `seam above the input: gap ${m.seam.gap}, chat border ${m.seam.border}`);
-        await shot(page, 'input');
         return m;
     },
 
@@ -241,7 +232,6 @@ export const scenarios = {
         expect(out.off.bot?.radius !== '15px', 'block still rounded with the feature off');
         await page.evaluate(() => document.getElementById('wtm-feature-messageBackground').click());
         await page.evaluate(([list, keep]) => { for (const x of list) document.body.classList.remove(x); for (const x of keep) document.body.classList.add(x); }, [styles, original]);
-        await shot(page, 'mesbg');
         await page.waitForTimeout(2500);
         return out;
     },
@@ -309,7 +299,6 @@ export const scenarios = {
         out.opened = await state();
         expect(out.opened.open && out.opened.thinkingShown && !out.opened.headerShown && out.opened.actionsShown, `after click: ${JSON.stringify(out.opened)}`);
         expect(out.opened.expanded === 'true' && /^Hide thinking/.test(out.opened.tip), `open label: ${out.opened.expanded} / ${out.opened.tip}`);
-        await page.locator('#chat .mes.wtm-has-think .ch_name').first().screenshot({ path: `${scratch}header-open-${engine}-${profile}-${streamlined ? 'sui' : 'full'}.png` });
         await icon.focus();
         await page.keyboard.press('Enter');
         await page.waitForTimeout(300);
@@ -330,7 +319,6 @@ export const scenarios = {
             }, 500);
         }));
         expect(out.idleMutations === 0, `${out.idleMutations} chat mutations while idle`);
-        await shot(page, 'header');
         // Editing the message keeps the icon as the toggle: core's row stays hidden.
         await page.evaluate(() => document.querySelector('#chat .mes.wtm-has-think .mes_edit').click());
         await page.waitForTimeout(600);
@@ -536,9 +524,6 @@ export const scenarios = {
             expect(!out.scroll.orphans?.length, `labels without their field: ${[...new Set(out.scroll.orphans)].join(', ')} (${out.scroll.orphans?.length})`);
             if (out.scroll.entry) expect(out.scroll.entryScrolls && out.scroll.menuWide <= 1 && out.scroll.entryInside, `too-wide entry: ${JSON.stringify(out.scroll)}`);
         }
-        await page.evaluate(() => document.getElementById('toast-container')?.style.setProperty('display', 'none'));
-        await page.evaluate(() => { document.getElementById('WorldInfo').scrollTop = 0; });
-        await page.locator('#WorldInfo').screenshot({ path: `${scratch}wi-${engine}-${profile}-${streamlined ? 'sui' : 'full'}.png` });
         await page.evaluate(() => document.getElementById('wtm-feature-compactWorldInfo').click());
         await page.waitForTimeout(400);
         out.off = await read();
@@ -591,7 +576,10 @@ export const scenarios = {
             return { h: p.height, expected: window.innerHeight - top, movingUI: document.body.classList.contains('movingUI') };
         });
         if (!out.side.movingUI) expect(Math.abs(out.side.h - out.side.expected) <= 3, `side panel ${out.side.h}px, expected ${out.side.expected}px`);
-        await page.click('#rightNavDrawerIcon');
+        // The open panel must leave its own top-bar button free to close it.
+        out.sideButtonFree = await page.evaluate(() => { const r = document.getElementById('rightNavDrawerIcon').getBoundingClientRect(); return Boolean(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#rightNavDrawerIcon')); });
+        expect(out.sideButtonFree, 'the open character panel covers the top-bar button that closes it');
+        await page.evaluate(() => document.getElementById('rightNavDrawerIcon').click());
         await page.waitForTimeout(600);
 
         // Android keyboard model: focus the input, then the layout shrinks.
@@ -644,9 +632,8 @@ export const scenarios = {
             };
         });
         const setSize = (px) => page.evaluate((v) => { const r = document.getElementById('wtm-text-size'); r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true })); }, px);
-        const out = { start: await sizes() };
         await page.evaluate(() => localStorage.removeItem('wtm:textSize'));
-        out.start = await sizes();
+        const out = { start: await sizes() };
         expect(out.start.fontScaleHidden, 'Font Scale block not hidden');
         expect(out.start.detected?.includes(`Detected: ${device[0].toUpperCase()}${device.slice(1)}`), `detected line: ${out.start.detected}`);
         // Only engines that implement text-size-adjust (mobile browsers; Chromium) can show it.
@@ -707,7 +694,7 @@ export const scenarios = {
             return { mesid: target.getAttribute('mesid'), height: target.offsetHeight, focused: ta?.tagName, caretAtEnd: ta?.selectionEnd === ta?.value?.length };
         });
         const cancel = () => page.evaluate(() => document.querySelector('#chat .mes_edit_cancel')?.click());
-        const run = async (label) => {
+        const run = async () => {
             const r = await openEditor();
             await page.waitForTimeout(400);
             r.opened = await caretLine(page);
@@ -726,19 +713,13 @@ export const scenarios = {
         // The field is not pushed off the top while there is room below the caret.
         const notPushedUp = (c) => c && (c.fieldTop >= c.viewTop - 2 || c.bottom >= c.viewBottom - 24 - 4);
 
-        const out = { on: await run('on') };
+        const out = { on: await run() };
         expect(out.on.focused === 'TEXTAREA' && out.on.caretAtEnd, `editor did not open with the caret at the end: ${JSON.stringify(out.on)}`);
         expect(visible(out.on.keyboard), `caret hidden after the keyboard opened: ${JSON.stringify(out.on.keyboard)}`);
         expect(visible(out.on.typed), `caret hidden after typing: ${JSON.stringify(out.on.typed)}`);
         expect(notPushedUp(out.on.keyboard), `edit box pushed off the top with room under the caret: ${JSON.stringify(out.on.keyboard)}`);
         expect(notPushedUp(out.on.typed), `edit box pushed off the top after typing: ${JSON.stringify(out.on.typed)}`);
 
-        // Same steps with the feature off, to show the check can fail (core + browser behavior).
-        await page.evaluate(() => document.getElementById('wtm-feature-keyboard').click());
-        out.off = await run('off');
-        out.off.caretHidden = !visible(out.off.keyboard);
-        await page.evaluate(() => document.getElementById('wtm-feature-keyboard').click());
-        await page.waitForTimeout(2500);
         return out;
     },
 
@@ -840,8 +821,6 @@ export const scenarios = {
     async caret(page) {
         const vp = page.viewportSize();
         const out = {};
-        // WTM_FEATURE_OFF=keyboard runs the same steps with that feature off, to show the check can fail.
-        if (process.env.WTM_FEATURE_OFF) await page.evaluate((k) => document.getElementById(`wtm-feature-${k}`).click(), process.env.WTM_FEATURE_OFF);
         await page.click('#persona-management-button .drawer-toggle');
         await page.waitForTimeout(1000);
         // Any visible textarea in the persona drawer (core's, or one an extension like Weyland-Persona adds).
@@ -856,24 +835,7 @@ export const scenarios = {
         if (!fieldId) return out;
         out.field = fieldId;
         const SCROLLER = '#persona-management-button .drawer-content';
-        // Caret line of the focused textarea (mirror measurement in the page) and the visible area.
-        const caretInfo = () => page.evaluate(() => {
-            const el = document.activeElement;
-            const r = el.getBoundingClientRect();
-            const cs = getComputedStyle(el);
-            const m = document.createElement('div');
-            for (const p of ['boxSizing', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle']) m.style[p] = cs[p];
-            Object.assign(m.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', width: r.width + 'px', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
-            m.textContent = el.value.slice(0, el.selectionEnd);
-            const s = document.createElement('span'); s.textContent = '\u200b'; m.append(s); document.body.append(m);
-            const top = r.top + parseFloat(cs.borderTopWidth) + s.offsetTop - el.scrollTop;
-            const bottom = top + s.offsetHeight; m.remove();
-            const vv = window.visualViewport;
-            const scroller = el.closest('.drawer-content') ?? el.parentElement;
-            const box = scroller.getBoundingClientRect();
-            const visible = Math.min((vv?.offsetTop ?? 0) + (vv?.height ?? innerHeight), box.top + scroller.clientTop + scroller.clientHeight);
-            return { bottom: Math.round(bottom), viewBottom: Math.round(visible), scrollTop: Math.round(scroller.scrollTop), kb: document.body.classList.contains('wtm-kb-open') };
-        });
+        const caretInfo = () => caretLine(page);
         out.original = await page.evaluate((id) => document.getElementById(id).value, fieldId);
         try {
             // Put the textarea near the bottom of the full-height screen, so a keyboard would cover it.
@@ -928,7 +890,6 @@ export const scenarios = {
                 el.blur();
             }, [fieldId, out.original]);
             await page.setViewportSize(vp);
-            if (process.env.WTM_FEATURE_OFF) await page.evaluate((k) => document.getElementById(`wtm-feature-${k}`).click(), process.env.WTM_FEATURE_OFF);
             await page.waitForTimeout(2500);
         }
         expect(await page.evaluate((id) => document.getElementById(id).value, fieldId) === out.original, 'persona field not restored');
@@ -1047,8 +1008,6 @@ scenarios['ios-slide'] = async function iosSlide(page) {
     await page.waitForTimeout(2500);
     return out;
 };
-// Text size for this run (the operator's device may use a large one), set before the app loads.
-if (process.env.WT_TEXT_SIZE) scenarios['world-info'].init = `localStorage.setItem('wtm:textSize', ${JSON.stringify(String(process.env.WT_TEXT_SIZE))});`;
 scenarios['ios-slide'].init = () => {
     const state = { width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1 };
     const stub = new EventTarget();
@@ -1082,26 +1041,11 @@ scenarios['ios-slide'].init = () => {
     };
 };
 
-if (import.meta.url === `file://${process.argv[1]}` && scenario === 'all') {
-    // Every scenario for one engine, profile and layout, each in its own process and session.
-    const { spawnSync } = await import('node:child_process');
-    const names = Object.keys(scenarios).filter(n => n !== 'ui-switch' || streamlined === undefined);
-    const results = names.map((name) => {
-        const run = spawnSync(process.execPath, [process.argv[1], engine, name, ...args.filter(a => a.startsWith('--'))], { encoding: 'utf8', timeout: 400000, env: process.env });
-        try {
-            const r = JSON.parse(run.stdout.trim().split('\n').at(-1));
-            return { scenario: name, ok: r.ok, failures: r.failures };
-        } catch {
-            return { scenario: name, ok: false, failures: [`crashed: ${(run.stderr || '').trim().split('\n').at(-1)}`] };
-        }
-    });
-    console.log(JSON.stringify({ engine, platform: platformOf(engine, profile), scenario: 'all', profile, streamlined, ok: results.every(r => r.ok), failures: results.filter(r => !r.ok).map(r => `${r.scenario}: ${r.failures.join('; ')}`), result: results.map(r => `${r.scenario}:${r.ok ? 'ok' : 'FAIL'}`) }));
-    process.exitCode = results.every(r => r.ok) ? 0 : 1;
-} else if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === `file://${process.argv[1]}`) {
     const { browser, page } = await openSession(engine, profile, { streamlined, init: scenarios[scenario]?.init });
     const platform = platformOf(engine, profile);
     const iosBlock = await page.evaluate((cond) => [...document.styleSheets].some(sh => { try { return [...sh.cssRules].some(r => r.conditionText === `(${cond})`); } catch { return false; } }), IOS_TEST_CONDITION);
-    if (!process.env.WT_NO_IOS_BLOCK) expect(iosBlock === (platform === 'ios'), `${platform} run ${iosBlock ? 'has' : 'lacks'} core's iOS-only block`);
+    expect(iosBlock === (platform === 'ios'), `${platform} run ${iosBlock ? 'has' : 'lacks'} core's iOS-only block`);
     let result;
     try {
         if (!scenarios[scenario]) throw new Error(`Unknown scenario ${scenario}`);

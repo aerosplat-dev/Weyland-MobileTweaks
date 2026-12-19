@@ -483,3 +483,13 @@ scroll-container padding with (a).
   `100dvh`, so a pinch no longer shrinks open menus.
 - **No sliver above the iOS keyboard:** the keyboard-overlay `#sheld` height drops core's `- 1px`.
 - **Text size box:** an emptied or non-numeric box goes back to the current size (`parseTypedSize`).
+
+### 15. Test suite (2026-12-19)
+
+- Unit tests: `node --test test/*.test.js` (pure logic and repo invariants, about a second).
+- Live: `node test/live/run.mjs` runs the essentials plan (about 10 minutes): layout checks on
+  iPhone, Android and desktop in both layouts, plus iPad landscape and Firefox; behaviour checks
+  (keyboard, thinking, text size) once per phone platform, since they do not depend on the layout.
+  `node test/live/run.mjs full` runs every scenario on every engine, screen size and layout (over an
+  hour), for a release. Both put back the settings the checks touch.
+- `node test/live/check.mjs <engine> <scenario> ...` runs one scenario, for debugging.
