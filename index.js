@@ -12,7 +12,7 @@ import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, readTextSize, writeTextSize, clearTextSiz
 import { mountTextSizeControl } from './lib/ui/textSizeControl.js';
 
 const LOG_PREFIX = `[${MODULE_NAME}]`;
-const { extensionSettings, saveSettingsDebounced, eventSource, eventTypes } = SillyTavern.getContext();
+const { extensionSettings, saveSettingsDebounced } = SillyTavern.getContext();
 const settings = getSettings(extensionSettings);
 
 function logError(what, error) {
@@ -60,10 +60,6 @@ function applyTextSize(px) {
     textSizeControl?.setValue(px);
 }
 
-function moonlitActive() {
-    return document.documentElement.style.getPropertyValue('--messageTextFontSize') !== '';
-}
-
 features.textSize = {
     start() {
         const device = detectDevice();
@@ -81,7 +77,6 @@ features.textSize = {
                 clearTextSize(deviceStorage());
                 applyTextSize(readTextSize(deviceStorage(), detectDevice()));
             },
-            moonlitActive: moonlitActive(),
         });
         applyTextSize(readTextSize(deviceStorage(), device));
     },
@@ -94,7 +89,6 @@ features.textSize = {
         textSizeControl = null;
     },
 };
-eventSource.on(eventTypes.SETTINGS_UPDATED, () => textSizeControl?.setMoonlitActive(moonlitActive()));
 // Keyboard and scroll fixes: the chat keeper (and, in later tasks, the caret keeper and page-slide guard).
 let chatKeeper = null;
 let caretKeeper = null;
