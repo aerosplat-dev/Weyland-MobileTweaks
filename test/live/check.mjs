@@ -1,5 +1,5 @@
 // node test/live/check.mjs <engine> <scenario> [--profile=<name>] [--streamlined|--full] [--moonlit]
-import { openSession, PROFILES, scratch } from './harness.mjs';
+import { openSession, openLongChat, PROFILES, scratch } from './harness.mjs';
 
 const args = process.argv.slice(2);
 const [engine, scenario] = args.filter(a => !a.startsWith('--'));
@@ -86,6 +86,34 @@ export const scenarios = {
             else expect(on.scrollbar === off.scrollbar, `scrollbar-width changed on a wide screen: ${off.scrollbar} -> ${on.scrollbar}`);
         }
         return { tb, onRect, offRect, on, off };
+    },
+
+    async 'layout-input'(page) {
+        await openLongChat(page);
+        const m = await page.evaluate(() => {
+            const R = s => { const e = document.querySelector(s); const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+            const send = document.getElementById('send_but').getBoundingClientRect();
+            const hit = document.elementFromPoint(send.left + send.width / 2, send.top + send.height / 2);
+            return {
+                narrow: matchMedia('(max-width: 1000px)').matches,
+                nonQR: R('#nonQRFormItems'), ta: R('#send_textarea'), left: R('#leftSendForm'), right: R('#rightSendForm'), qr: R('#qr--bar'),
+                wrap: getComputedStyle(document.querySelector('#qr--bar > .qr--buttons')).flexWrap,
+                sendHit: Boolean(hit && hit.closest('#send_but')),
+            };
+        });
+        if (m.narrow) {
+            expect(Math.abs(m.ta.w - m.nonQR.w) <= 2, `textarea ${m.ta.w} not full width of ${m.nonQR.w}`);
+            expect(m.left.t >= m.ta.b - 1 && m.right.t >= m.ta.b - 1, 'button groups not below the textarea');
+            expect(Math.abs(m.left.l - m.nonQR.l) <= 2 && Math.abs(m.right.r - m.nonQR.r) <= 2, 'button groups not at the edges');
+            expect(m.qr.t >= m.nonQR.b - 1, `QR bar (top ${m.qr.t}) not below the input (bottom ${m.nonQR.b})`);
+            if (streamlined) expect(m.qr.h <= 39, `QR bar ${m.qr.h}px tall, more than one row`);
+        } else {
+            expect(m.qr.b <= m.nonQR.t + 1, 'wide screen: QR bar should stay above the input as in core');
+        }
+        if (streamlined === false) expect(m.wrap === 'nowrap', `quick-reply-ext one-row rule lost: ${m.wrap}`);
+        expect(m.sendHit, 'send button is covered');
+        await shot(page, 'input');
+        return m;
     },
 };
 

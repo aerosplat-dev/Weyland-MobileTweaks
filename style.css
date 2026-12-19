@@ -37,7 +37,74 @@ body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
     }
 }
 
-/* Phone input layout: body.wtm-input */
+/* Phone input layout: body.wtm-input
+   The text box gets a full-width row of its own, the button groups sit underneath it, and the
+   QuickReplies bar moves below the input. Reordered with CSS only; no element is moved. */
+@media screen and (max-width: 1000px) {
+    body.wtm-input #send_form {
+        display: flex;
+        flex-direction: column;
+    }
+
+    body.wtm-input #send_form > #file_form {
+        order: 1;
+    }
+
+    body.wtm-input #send_form > #nonQRFormItems {
+        order: 2;
+    }
+
+    body.wtm-input #send_form > #qr--bar {
+        order: 3;
+    }
+
+    body.wtm-input #nonQRFormItems {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas:
+            "textarea textarea"
+            "left right";
+        gap: 0;
+    }
+
+    body.wtm-input #nonQRFormItems > #send_textarea {
+        grid-area: textarea;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    body.wtm-input #nonQRFormItems > #leftSendForm,
+    body.wtm-input #nonQRFormItems > #rightSendForm {
+        display: flex;
+        align-items: center;
+    }
+
+    body.wtm-input #nonQRFormItems > #leftSendForm {
+        grid-area: left;
+        justify-content: flex-start;
+    }
+
+    body.wtm-input #nonQRFormItems > #rightSendForm {
+        grid-area: right;
+        justify-content: flex-end;
+    }
+
+    body.wtm-input #leftSendForm > div,
+    body.wtm-input #rightSendForm > div {
+        font-size: 16px;
+    }
+
+    body.wtm-input #leftSendForm > div {
+        width: var(--bottomFormBlockSize);
+    }
+
+    /* One row of QuickReplies. The full layout already forces one row (quick-reply-ext); Streamlined
+       lets buttons wrap, so cap the bar there and scroll the rest. */
+    body.wtm-input.streamlined-ui #send_form > #qr--bar {
+        max-height: var(--wtm-qr-row, 38px);
+        overflow-y: auto;
+    }
+}
 
 /* Hide scrollbars on narrow screens: body.wtm-noscrollbars (scrolling itself still works) */
 @media screen and (max-width: 1000px) {
