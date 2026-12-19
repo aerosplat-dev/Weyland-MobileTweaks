@@ -441,8 +441,145 @@ export const scenarios = {
     },
 };
 
+// iOS keyboard model: WebKit on iOS overlays the keyboard (the layout keeps its height, the visual
+// viewport shrinks) and pans the page to the focused field. A stub visualViewport stands in for it.
+scenarios['ios-slide'] = async function iosSlide(page) {
+    await openLongChat(page); // Streamlined UI hides the input until a chat is open
+    const out = {};
+    const keyboard = (height, offsetTop) => page.evaluate(([h, t]) => {
+        window.__vvStub.manual = true;
+        window.__vvStub.set({ height: h, offsetTop: t });
+        window.__vvStub.fire('resize');
+        window.__vvStub.fire('scroll');
+    }, [height, offsetTop]);
+    const measure = () => page.evaluate(() => {
+        const form = document.getElementById('form_sheld').getBoundingClientRect();
+        const last = [...document.querySelectorAll('#chat .mes')].at(-1)?.getBoundingClientRect();
+        return {
+            overlay: document.body.classList.contains('wtm-kb-overlay'),
+            scrollY: window.scrollY,
+            vvTop: window.visualViewport.offsetTop,
+            formBottom: Math.round(form.bottom),
+            formTop: Math.round(form.top),
+            lastMesBottom: last ? Math.round(last.bottom) : null,
+            ourScrollTo: window.__vvStub.calls,
+        };
+    });
+    const closeKeyboard = async () => {
+        await page.evaluate(() => document.activeElement?.blur());
+        await keyboard(page.viewportSize().height, 0);
+        await page.waitForTimeout(400);
+    };
+
+    await page.focus('#send_textarea');
+    await page.evaluate(() => { window.__vvStub.calls = 0; });
+    await keyboard(500, 200);
+    await page.evaluate(() => window.__vvStub.pan(200)); // WebKit's own slide
+    await page.waitForTimeout(500);
+    out.own = await measure();
+    expect(out.own.overlay, 'wtm-kb-overlay not set with focus in the chat input');
+    expect(out.own.scrollY === 0 && out.own.vvTop === 0, `page still slid: scrollY ${out.own.scrollY}, visual offsetTop ${out.own.vvTop}`);
+    expect(Math.abs(out.own.formBottom - 500) <= 2, `input area bottom at ${out.own.formBottom}, visible bottom 500`);
+    expect(out.own.lastMesBottom === null || out.own.lastMesBottom <= out.own.formTop + 2, `last message (bottom ${out.own.lastMesBottom}) hidden under the input (top ${out.own.formTop})`);
+    await closeKeyboard();
+    out.closed = await measure();
+    expect(!out.closed.overlay, 'wtm-kb-overlay still set after the keyboard closed');
+
+    // Focus inside another extension's overlay (WeyPhone's portal sits outside <body>): stand down.
+    await page.evaluate(() => {
+        const portal = document.createElement('div');
+        portal.id = 'wp-test-portal';
+        const field = document.createElement('textarea');
+        field.id = 'wp-test-field';
+        portal.append(field);
+        document.documentElement.append(portal);
+        field.focus();
+        window.__vvStub.calls = 0;
+    });
+    await keyboard(500, 200);
+    await page.evaluate(() => window.__vvStub.pan(200));
+    await page.waitForTimeout(500);
+    out.foreign = await measure();
+    expect(!out.foreign.overlay, 'guard active with focus in a foreign overlay');
+    expect(out.foreign.ourScrollTo === 0, `guard called scrollTo ${out.foreign.ourScrollTo}x for a foreign overlay`);
+    await page.evaluate(() => document.getElementById('wp-test-portal').remove());
+    await closeKeyboard();
+
+    // Weyland-LTM's panel, if it is installed: it must still fit in the visible 500px.
+    const ltm = await page.evaluate(async () => {
+        const c = SillyTavern.getContext();
+        if (!c.SlashCommandParser?.commands?.ltm) return 'not installed';
+        const before = new Set(document.querySelectorAll('body *'));
+        try { await c.executeSlashCommandsWithOptions('/ltm'); } catch (e) { return 'failed: ' + e.message; }
+        await new Promise(r => setTimeout(r, 800));
+        const panel = [...document.querySelectorAll('body *')].filter(el => !before.has(el) && el.offsetParent !== null && el.offsetHeight > 150)
+            .sort((a, b) => b.offsetHeight - a.offsetHeight)[0];
+        if (!panel) return 'no panel appeared';
+        panel.dataset.wtmTestLtm = '1';
+        return 'open';
+    });
+    out.ltm = ltm;
+    if (ltm === 'open') {
+        await page.focus('#send_textarea');
+        await keyboard(500, 200);
+        await page.evaluate(() => window.__vvStub.pan(200));
+        await page.waitForTimeout(500);
+        out.ltmPanel = await page.evaluate(() => { const r = document.querySelector('[data-wtm-test-ltm]').getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
+        expect(out.ltmPanel.bottom <= 502, `LTM panel bottom ${out.ltmPanel.bottom} below the visible 500px`);
+        await page.keyboard.press('Escape');
+        await closeKeyboard();
+    }
+
+    // Feature off: the stubbed keyboard changes nothing of ours.
+    await page.evaluate(() => document.getElementById('wtm-feature-keyboard').click());
+    await page.waitForTimeout(300);
+    const formBefore = (await measure()).formBottom;
+    await page.focus('#send_textarea');
+    await page.evaluate(() => { window.__vvStub.calls = 0; });
+    await keyboard(500, 200);
+    await page.waitForTimeout(500);
+    out.off = await measure();
+    expect(!out.off.overlay && out.off.ourScrollTo === 0 && out.off.formBottom === formBefore, `feature off still reacted: ${JSON.stringify(out.off)} (form bottom before ${formBefore})`);
+    await closeKeyboard();
+    await page.evaluate(() => document.getElementById('wtm-feature-keyboard').click());
+    await page.waitForTimeout(2500);
+    return out;
+};
+scenarios['ios-slide'].init = () => {
+    const state = { width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1 };
+    const stub = new EventTarget();
+    for (const k of Object.keys(state)) Object.defineProperty(stub, k, { get: () => state[k] });
+    const control = {
+        manual: false,
+        calls: 0,
+        set: (o) => Object.assign(state, o),
+        fire: (type) => stub.dispatchEvent(new Event(type)),
+        // WebKit's pan: the visual viewport moves down, the page scrolls with it.
+        pan: (y) => { state.offsetTop = y; stub.dispatchEvent(new Event('scroll')); window.dispatchEvent(new Event('scroll')); },
+    };
+    window.__vvStub = control;
+    Object.defineProperty(window, 'visualViewport', { get: () => stub, configurable: true });
+    window.addEventListener('resize', () => {
+        if (control.manual) return;
+        state.width = innerWidth;
+        state.height = innerHeight;
+        control.fire('resize');
+    });
+    // scrollTo(0, 0) is how a page undoes the pan: the stub's offset follows it.
+    const scrollTo = window.scrollTo.bind(window);
+    window.scrollTo = (...args) => {
+        const top = typeof args[0] === 'object' ? args[0]?.top : args[1];
+        if (new Error().stack.includes('Weyland-MobileTweaks')) control.calls++;
+        if (typeof top === 'number') {
+            state.offsetTop = top;
+            control.fire('scroll');
+        }
+        return scrollTo(...args);
+    };
+};
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-    const { browser, page } = await openSession(engine, profile, { moonlit, streamlined });
+    const { browser, page } = await openSession(engine, profile, { moonlit, streamlined, init: scenarios[scenario]?.init });
     let result;
     try {
         if (!scenarios[scenario]) throw new Error(`Unknown scenario ${scenario}`);

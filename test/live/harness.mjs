@@ -37,7 +37,7 @@ function userAgent(engine, touch) {
 }
 
 /** Opens a logged-in page. moonlit: load Moonlit Echoes or block it. streamlined: undefined keeps the operator's layout. */
-export async function openSession(engine, profileName, { moonlit = false, streamlined } = {}) {
+export async function openSession(engine, profileName, { moonlit = false, streamlined, init } = {}) {
     const { WT_URL, WT_USER, WT_PASS } = process.env;
     if (!WT_URL || !WT_USER || !WT_PASS) throw new Error('Set WT_URL, WT_USER and WT_PASS');
     const profile = PROFILES[profileName];
@@ -64,6 +64,7 @@ export async function openSession(engine, profileName, { moonlit = false, stream
             return original(q);
         };
     }, { w: profile.width, h: profile.height, coarse: Boolean(profile.touch) });
+    if (init) await context.addInitScript(init); // a scenario's own stubs, installed before the app loads
 
     if (!moonlit) await page.route(/MoonlitEchoesTheme/, r => r.abort());
     if (streamlined !== undefined) {

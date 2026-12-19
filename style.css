@@ -169,3 +169,15 @@ body.wtm-nospin input[type=number] {
     -moz-appearance: textfield;
     appearance: textfield;
 }
+
+/* Keyboard: page-slide guard (iOS). While the keyboard overlays the page and focus is in our own UI,
+   the app takes the visible height instead of letting WebKit slide the whole page up. */
+body.wtm-keyboard.wtm-kb-overlay {
+    height: var(--wtm-vvh, 100dvh) !important;
+    min-height: 0 !important;
+}
+
+body.wtm-keyboard.wtm-kb-overlay #sheld {
+    height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize) - 1px) !important;
+    max-height: calc(var(--wtm-vvh, 100dvh) - var(--topBarBlockSize) - 1px) !important;
+}
