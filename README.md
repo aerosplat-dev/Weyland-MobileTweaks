@@ -1,4 +1,4 @@
-# Weyland-MobileTweaks
+# Weyland Mobile Tweaks
 
 Quality-of-life fixes for using Weyland Tavern on phones and tablets: a text size that suits each
 device, a chat that keeps your place when the on-screen keyboard opens, and a tidier layout for the
@@ -7,7 +7,7 @@ either layout of the Weyland UI Switch.
 
 ## Settings
 
-Open **Extensions** and expand **Weyland-MobileTweaks**. Every fix has its own switch, and all are on
+Open **Extensions** and expand **Weyland Mobile Tweaks**. Every fix has its own switch, and all are on
 by default.
 
 | Switch | What it does |

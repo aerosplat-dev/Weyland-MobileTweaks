@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODULE_NAME, FEATURES, defaultSettings, getSettings, featureClasses } from '../lib/settings.js';
+import { MODULE_NAME, DISPLAY_NAME, FEATURES, defaultSettings, getSettings, featureClasses } from '../lib/settings.js';
 
 test('MODULE_NAME and FEATURES match the spec', () => {
     assert.equal(MODULE_NAME, 'Weyland-MobileTweaks');
+    assert.equal(DISPLAY_NAME, 'Weyland Mobile Tweaks');
     assert.deepEqual(FEATURES.map(f => [f.key, f.bodyClass]), [
         ['textSize', 'wtm-textsize'], ['keyboard', 'wtm-keyboard'], ['topBar', 'wtm-topbar'],
         ['inputLayout', 'wtm-input'], ['hideScrollbars', 'wtm-noscrollbars'], ['menuFit', 'wtm-menufit'],
