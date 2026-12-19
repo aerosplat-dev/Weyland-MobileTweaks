@@ -4,14 +4,72 @@
 
 /* Keyboard and scroll fixes: body.wtm-keyboard */
 
-/* Centered top bar: body.wtm-topbar */
+/* Centered top bar: body.wtm-topbar
+   The holder spans the page (instead of --sheldWidth) and the icons keep their natural width,
+   grouped in the middle with a fixed gap. Drawers stay centered: they are positioned with
+   margin: 0 auto inside the full-width holder. */
+body.wtm-topbar {
+    --wtm-topbar-gap: 12px;
+}
+
+body.wtm-topbar #top-settings-holder {
+    width: auto;
+    justify-content: center;
+    gap: var(--wtm-topbar-gap);
+}
+
+/* Streamlined UI keeps #logo_block in the bar at zero width (for its drawer); cancel its extra gap. */
+body.wtm-topbar.streamlined-ui #top-settings-holder > #logo_block {
+    margin-inline-end: calc(-1 * var(--wtm-topbar-gap));
+}
+
+body.wtm-topbar #top-settings-holder > .drawer,
+body.wtm-topbar #top-settings-holder > #option_close_chat.home_button,
+body.wtm-topbar #top-settings-holder > #external_import_button,
+body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
+    width: auto;
+    flex: 0 0 auto;
+}
+
+@media screen and (max-width: 1000px) {
+    body.wtm-topbar {
+        --wtm-topbar-gap: 6px;
+    }
+}
 
 /* Phone input layout: body.wtm-input */
 
-/* Hide scrollbars on narrow screens: body.wtm-noscrollbars */
+/* Hide scrollbars on narrow screens: body.wtm-noscrollbars (scrolling itself still works) */
+@media screen and (max-width: 1000px) {
+    body.wtm-noscrollbars,
+    body.wtm-noscrollbars * {
+        scrollbar-width: none;
+    }
+
+    body.wtm-noscrollbars ::-webkit-scrollbar {
+        display: none;
+    }
+}
 
 /* Menus fit the screen: body.wtm-menufit */
 
 /* No menu animations: body.wtm-noanim */
+body.wtm-noanim .drawer-content,
+body.wtm-noanim .fillLeft,
+body.wtm-noanim .fillRight,
+body.wtm-noanim #left-nav-panel,
+body.wtm-noanim #right-nav-panel {
+    transition: none;
+}
 
 /* Hide arrows in number fields: body.wtm-nospin */
+body.wtm-nospin input[type=number]::-webkit-inner-spin-button,
+body.wtm-nospin input[type=number]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+body.wtm-nospin input[type=number] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}

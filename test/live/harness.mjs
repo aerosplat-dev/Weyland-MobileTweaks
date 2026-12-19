@@ -85,7 +85,10 @@ export async function openSession(engine, profileName, { moonlit = false, stream
     }, { u: WT_USER, p: WT_PASS });
     if (status !== 200) throw new Error(`Login failed: ${status}`);
     await page.goto(WT_URL, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.SillyTavern?.getContext?.()?.characters?.length > 0 && document.querySelector('#send_textarea'), null, { timeout: 120000 });
+    // getContext() throws while core's modules are still initializing; treat that as not ready yet.
+    await page.waitForFunction(() => {
+        try { return window.SillyTavern?.getContext?.()?.characters?.length > 0 && Boolean(document.querySelector('#send_textarea')); } catch { return false; }
+    }, null, { timeout: 120000 });
     await page.waitForTimeout(2500);
     return { browser, context, page };
 }
