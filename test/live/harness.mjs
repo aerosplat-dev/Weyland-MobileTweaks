@@ -90,38 +90,51 @@ export async function openSession(engine, profileName, { moonlit = false, stream
 }
 
 /** Waits until core and the extensions are up (also after page.reload()). */
-export async function waitForApp(page) {
+export async function waitForApp(page, depth = 0) {
     // getContext() throws while core's modules are still initializing; treat that as not ready yet.
     await page.waitForFunction(() => {
         try { return window.SillyTavern?.getContext?.()?.characters?.length > 0 && Boolean(document.querySelector('#send_textarea')); } catch { return false; }
     }, null, { timeout: 120000 });
     await page.waitForTimeout(2500);
-    await dismissPopups(page);
+    await dismissPopups(page, depth);
 }
 
-/** Startup sometimes opens a core popup (QuickReply prompts and similar); log its text and close it. */
-export async function dismissPopups(page) {
+/**
+ * Startup sometimes opens a core popup (QuickReply prompts and similar); log its text and close it.
+ * Core's chat-integrity popup reloads the page once closed, so wait for the app to come back.
+ */
+export async function dismissPopups(page, depth = 0) {
     for (let i = 0; i < 3; i++) {
         const texts = await page.evaluate(() => [...document.querySelectorAll('dialog.popup[open]')].map(d => d.innerText.replace(/\s+/g, ' ').slice(0, 160)));
         if (!texts.length) return;
         console.error(`[popup dismissed] ${texts.join(' | ')}`);
         await page.keyboard.press('Escape');
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(800);
+        if (texts.some(t => /integrity check failed/i.test(t)) && depth < 2) {
+            await page.waitForTimeout(2000);
+            await waitForApp(page, depth + 1);
+            return;
+        }
     }
 }
 
-/** Makes sure a chat with at least `min` messages is open, via core's own character selection. */
+/** Makes sure Eve's chat (at least `min` messages) is open, via core's own character selection. */
 export async function openLongChat(page, min = 13) {
     const count = () => page.evaluate(() => document.querySelectorAll('#chat .mes').length);
     if (await count() >= min) return;
-    await page.evaluate(async () => {
+    // Eve's chat is the only real chat the operator allows tests to open (2026-12-19). Never fall back to another.
+    const found = await page.evaluate(async () => {
         const c = SillyTavern.getContext();
         const idx = c.characters.findIndex(ch => ch.avatar === 'Eve.png');
-        await c.selectCharacterById(String(idx >= 0 ? idx : 0));
+        if (idx < 0) return false;
+        await c.selectCharacterById(String(idx));
+        return true;
     });
+    if (!found) throw new Error('Eve.png not found; refusing to open any other chat');
     await page.waitForFunction(m => document.querySelectorAll('#chat .mes').length >= m, min, { timeout: 60000 });
     await page.waitForTimeout(1500);
     await dismissPopups(page);
+    if (await count() < min) await openLongChat(page, min); // an integrity reload drops the open chat
 }
 
 export function backupSettings() {
