@@ -363,6 +363,8 @@ body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) {
     container: wtm-wi-title / inline-size;
     flex-wrap: wrap;
     row-gap: 6px;
+    /* Room for Streamlined's Advanced Options toggle, which floats over the row's right end. */
+    padding-right: var(--wtm-wi-adv, 0px);
 }
 
 body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > :not(#WI_panel_pin_div, h3, #WIMultiSelector) {
@@ -383,9 +385,21 @@ body.wtm-wicompact #WorldInfo #WIMultiSelector {
 }
 
 @container wtm-wi-title (max-width: 30em) {
+    /* Its own line: that line is below the toggle, so it may use the room kept free for it. */
     body.wtm-wicompact #WorldInfo #WIMultiSelector {
         order: 3;
-        flex-basis: 100%;
+        flex-basis: calc(100% + var(--wtm-wi-adv, 0px));
+        margin-right: calc(-1 * var(--wtm-wi-adv, 0px));
+    }
+
+    /* The title takes what the first line has left (shortened with an ellipsis if it must), so the
+       buttons after it stay on that line. */
+    body.wtm-wicompact #WorldInfo .flex-container:has(> #WI_panel_pin_div) > h3 {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
     }
 }
 
@@ -411,6 +425,12 @@ body.wtm-wicompact #WorldInfo #WIMultiSelector select.wtm-wi-native {
     color: transparent;
     -webkit-text-fill-color: transparent;
     overflow: hidden;
+}
+
+body.wtm-wicompact #WorldInfo #WIMultiSelector select.wtm-wi-native option {
+    color: transparent !important;
+    -webkit-text-fill-color: transparent;
+    background-color: transparent !important;
 }
 
 body.wtm-wicompact #WorldInfo #WIMultiSelector .wtm-wi-count {
@@ -446,15 +466,92 @@ body:not(.wtm-wicompact) .wtm-wi-acttitle {
     display: none;
 }
 
+/* The menu scrolls up and down only. Core scrolls #WorldInfo itself (it restores the position), so it
+   stays the scroller; the editor area and entry list inside it never scroll sideways. An entry that
+   is too wide for the menu scrolls sideways on its own, without dragging the menu along. */
+body.wtm-wicompact #WorldInfo,
+body.wtm-wicompact #world_popup,
+body.wtm-wicompact #world_popup_entries_list {
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+}
+
+/* Every row has the expand bar's width: the title row takes #wi-holder's 5px side margins, and the
+   title row and lorebook tool rows each scroll sideways by themselves when they need more room. */
+body.wtm-wicompact #WorldInfo > .flex-container:has(> #WI_panel_pin_div) {
+    margin-left: 5px;
+    margin-right: 5px;
+}
+
+body.wtm-wicompact #WorldInfo > .flex-container:has(> #WI_panel_pin_div),
+body.wtm-wicompact #world_popup > .flex-container {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+}
+
+body.wtm-wicompact #world_popup_entries_list .world_entry {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+
+/* Entry headers: no field label without its field. On narrow screens core shows a label above each
+   field; it hides the Depth box (visibility: hidden, still taking room) unless the position is
+   "at Depth", and Streamlined UI hides the Position list while its Advanced Options are off. Wide
+   screens keep the boxes, since column titles above the list line up with them. */
+@media (max-width: 1000px) {
+    body.wtm-wicompact #world_popup_entries_list .world_entry_form_control:has(> input[name="depth"][style*="visibility: hidden"]) {
+        display: none;
+    }
+}
+
+body.wtm-wicompact #WorldInfo:has(#wi-advanced-options-toggle):not(:has(#wi-advanced-options-checkbox:checked)) #world_popup_entries_list [name="PositionBlock"] {
+    display: none;
+}
+
 /* Less empty space between the bar and the lorebook row. */
 body.wtm-wicompact #world_popup > hr {
     margin: 4px 0;
 }
 
-/* The lorebook picker shrinks with the menu: a dropdown is otherwise as wide as its longest book
-   name, which pushed the buttons after it past the screen edge. */
+/* The lorebook row stays on one line and fits before it scrolls: first the book dropdown gives up
+   width, down to 6em (a dropdown is otherwise as wide as its longest book name); then, on a narrow
+   row, the words "New" and "or" go (the globe button keeps its icon and its name for screen
+   readers); only then does the row scroll sideways (see the row rule above). Buttons keep their size. */
+body.wtm-wicompact #world_popup > .flex-container:has(> #world_editor_select) {
+    container: wtm-wi-books / inline-size;
+    flex-wrap: nowrap;
+}
+
+body.wtm-wicompact #world_popup > .flex-container:has(> #world_editor_select) > :not(#world_editor_select, .select2-container) {
+    flex-shrink: 0;
+}
+
 body.wtm-wicompact #world_editor_select,
 body.wtm-wicompact #world_editor_select ~ .select2-container {
-    min-width: 0;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 6em;
     max-width: 100%;
+}
+
+/* On desktop core swaps the dropdown for select2, which writes its own inline width. */
+body.wtm-wicompact #world_editor_select ~ .select2-container {
+    flex: 1 1 0 !important;
+    width: auto !important;
+}
+
+@container wtm-wi-books (max-width: 26em) {
+    body.wtm-wicompact #world_popup > .flex-container > small,
+    body.wtm-wicompact #world_create_button > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }

@@ -407,3 +407,30 @@ scroll-container padding with (a).
 - **Lorebook row fits.** `#world_editor_select` gets `min-width: 0` (a select is otherwise as wide
   as its longest option); the operator saw the delete button pushed off screen. Not reproduced in
   Playwright at text sizes up to 22px; the wrapping title row is the other likely cause and is fixed.
+- **Vertical scrolling only.** `#WorldInfo` (core restores its `scrollTop`, so it stays the scroller),
+  `#world_popup` and `#world_popup_entries_list` get `overflow-x: hidden; overscroll-behavior-x:
+  none`; each `.world_entry` is `max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain`,
+  so only an entry wider than the menu scrolls sideways, by itself. No `touch-action` on the menu:
+  it is inherited as an intersection and would stop the entries' sideways scrolling too.
+- **Streamlined's Advanced Options toggle.** Streamlined positions `#wi-advanced-options-toggle`
+  absolutely at the menu's top-right, over the title row. Without changing Streamlined, the
+  extension measures the toggle (ResizeObserver, MutationObserver for it appearing or going away)
+  and pads the title row's right end by its width (`--wtm-wi-adv`); a wrapped picker extends back
+  under that room with a negative right margin, since the toggle covers the first line only.
+- **No label without its field.** At `max-width: 1000px` (where core shows the per-field labels) a
+  `.world_entry_form_control` whose depth input core has set to `visibility: hidden` (position not
+  "at Depth") leaves the layout, label included; wide screens keep it so the columns stay under
+  `#WIEntryHeaderTitlesPC`. While Streamlined's Advanced Options are off it hides the Position list
+  but not its label; `[name=PositionBlock]` goes too, mirroring Streamlined's own condition.
+- **Narrow title row.** Within the 30em container query the title takes `flex: 1 1 0` with an
+  ellipsis, so the World Info Monitor button stays on the title line next to Streamlined's toggle.
+- **One width (operator ruling).** Everything takes the expand bar's width (`#wi-holder`'s box): the
+  title row gets the same 5px side margins; the title row and the `#world_popup > .flex-container`
+  rows are `max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain`, so whatever needs more
+  room (the operator's iOS device pushed the lorebook row past the edge; not reproduced in Playwright
+  at 360-390px and text sizes up to 24px) scrolls inside its row instead of widening the menu.
+- **Lorebook row: shrink, then scroll (operator ruling).** The row (`wtm-wi-books` size container)
+  does not wrap; non-dropdown items keep their size; `#world_editor_select` is `flex: 1 1 auto` with a
+  6em floor; under 26em the words "New" and "or" are visually hidden (kept for screen readers); only
+  then does the row scroll sideways. Measured: phone at 15px text, dropdown 12em, no scroll; at 24px,
+  dropdown at the 6em floor and the row scrolls 15px.

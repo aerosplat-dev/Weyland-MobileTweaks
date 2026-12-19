@@ -22,7 +22,7 @@ by default.
 | **Hide arrows in number fields** | Removes the small up and down arrows from number fields. |
 | **Message backgrounds** | Gives every chat message a solid, rounded background in your theme's message colors, whichever chat style you use, so text stays readable over any background image. |
 | **Message number and tokens beside the name** | Shows each message's number and token count in a small bubble just left of the name, instead of beside the avatar. They still follow the Message IDs and Token counts options in User Settings. |
-| **Compact World Info menu** | Moves the Active World(s) picker up beside the Worlds/Lorebooks title (onto its own line under the title when the screen is too narrow), labels it "Active Items" with the number selected, shortens the activation bar to "Global Activation Options" across the full width, trims the space above the lorebook row, and keeps that row inside the screen. |
+| **Compact World Info menu** | Moves the Active World(s) picker up beside the Worlds/Lorebooks title (onto its own line under the title when the screen is too narrow), labels it "Active Items" with the number selected, shortens the activation bar to "Global Activation Options" across the full width, trims the space above the lorebook row, and keeps that row inside the screen. Everything in the menu, the title row included, keeps the activation bar's width: the menu scrolls up and down only, and a row or entry that needs more room scrolls sideways on its own. On phones and tablets, an entry's field labels (such as Depth) disappear along with fields its position does not use. |
 
 ## Always on
 

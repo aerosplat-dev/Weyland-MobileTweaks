@@ -352,8 +352,11 @@ export const scenarios = {
                 titleShown: Boolean(R(block.querySelector('.range-block-title'))), selectId: select?.id,
                 native: !select.classList.contains('select2-hidden-accessible'), selected: select.selectedOptions.length,
                 label: label && R(label) ? label.textContent : null, selectBox: R(select), labelBox: R(label),
+                hiddenText: [select, ...select.options].every(e => { const c = getComputedStyle(e); return /rgba\(0, 0, 0, 0\)|transparent/.test(c.webkitTextFillColor || c.color); }),
                 editorRow: R(document.getElementById('world_editor_select').parentElement),
                 overflow: wi.scrollWidth - wi.clientWidth, delRight: R(del)?.r, wiRight: R(wi).r,
+                delRowScrolls: (() => { const row = del.parentElement; return /auto|scroll/.test(getComputedStyle(row).overflowX) && row.scrollWidth > row.clientWidth; })(),
+                adv: R(document.getElementById('wi-advanced-options-toggle')),
             };
         });
         const out = { on: await read() };
@@ -372,17 +375,93 @@ export const scenarios = {
             expect(Math.abs(mid(m.picker) - mid(m.title)) <= 4, `picker not on the title's line: ${mid(m.picker)} vs ${mid(m.title)}`);
             expect(m.picker.w >= 9 * 15 - 1, `picker only ${m.picker.w}px wide beside the title; it should have wrapped`);
         }
+        if (m.adv) {
+            // Streamlined's Advanced Options toggle floats over the title row: nothing may run under it.
+            const hit = (a, b) => a && b && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1;
+            for (const [name, box] of [['title', m.title], ['picker', m.picker], ['World Info Monitor button', m.wim]]) {
+                expect(!hit(m.adv, box), `${name} runs under Streamlined's Advanced Options toggle`);
+            }
+        }
         if (m.native) {
             expect(m.label === `Active Items: ${m.selected}`, `picker label "${m.label}", ${m.selected} selected`);
             expect(m.labelBox && Math.abs(mid(m.labelBox) - mid(m.selectBox)) <= 2, 'label not over the picker');
+            expect(m.hiddenText, "the picker's own text still shows under the label");
         }
         if (m.blockShown) {
             expect(m.barText === 'Global Activation Options' && !m.titleShown, `bar: "${m.barText}" (title shown ${m.titleShown})`);
             expect(Math.abs(m.bar.w - m.row.w) <= 12, `bar ${m.bar.w}px, menu ${m.row.w}px`);
             expect(m.editorRow.t - m.bar.b <= 12, `${m.editorRow.t - m.bar.b}px between the bar and the lorebook row`);
         }
-        expect(m.overflow <= 1 && m.delRight <= m.wiRight + 1, `World Info scrolls sideways by ${m.overflow}px; delete button right ${m.delRight}, menu right ${m.wiRight}`);
+        // The delete button is on screen, or its row scrolls to it (the row cannot shrink further).
+        expect(m.overflow <= 1 && (m.delRight <= m.wiRight + 1 || m.delRowScrolls), `World Info scrolls sideways by ${m.overflow}px; delete button right ${m.delRight}, menu right ${m.wiRight}`);
+        // Scrolling: with a lorebook open, the menu scrolls up and down only; an entry too wide for it
+        // scrolls sideways by itself. (Opening a book in the editor only reads it.)
+        // Prefer a book with an entry whose Depth box core hides (position not "at Depth"); up to five tried.
+        const books = await page.evaluate(() => [...document.querySelectorAll('#world_editor_select option')].filter(o => o.value !== '').slice(0, 5).map(o => o.value));
+        for (const book of books) {
+            await page.selectOption('#world_editor_select', book);
+            await page.waitForTimeout(2000);
+            if (await page.evaluate(() => Boolean(document.querySelector('#world_popup_entries_list input[name="depth"][style*="visibility: hidden"]')))) break;
+        }
+        const book = books[0];
+        if (book !== undefined) {
+            out.scroll = await page.evaluate(() => {
+                const wi = document.getElementById('WorldInfo');
+                const rowSel = '#WorldInfo > .flex-container:has(> #WI_panel_pin_div), #world_popup > .flex-container';
+                const sideways = [...wi.querySelectorAll('*'), wi].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowX) && !e.closest('.world_entry') && !e.matches('textarea, select') && !e.matches(rowSel))
+                    .map(e => e.id || e.className);
+                const entry = wi.querySelector('#world_popup_entries_list .world_entry');
+                if (!entry) return { sideways, entry: false };
+                const header = entry.querySelector('.inline-drawer-header');
+                header.style.minWidth = '1200px';
+                const r = { sideways, entry: true, entryScrolls: entry.scrollWidth > entry.clientWidth && /auto|scroll/.test(getComputedStyle(entry).overflowX), menuWide: wi.scrollWidth - wi.clientWidth, entryInside: entry.getBoundingClientRect().right <= wi.getBoundingClientRect().right + 1 };
+                header.style.removeProperty('min-width');
+                // Field labels in entry headers (shown on narrow screens): no label without its field.
+                const shown = (e) => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+                r.orphans = [];
+                for (const control of wi.querySelectorAll('#world_popup_entries_list .WIEnteryHeaderControls > .world_entry_form_control')) {
+                    const label = control.querySelector(':scope > label');
+                    const field = control.querySelector(':scope > input, :scope > select');
+                    if (shown(label) && !shown(field)) r.orphans.push(label.textContent.trim());
+                }
+                // Every row has the expand bar's width (the #wi-holder box); a row needing more scrolls itself.
+                const holder = document.getElementById('wi-holder').getBoundingClientRect();
+                const rows = [...wi.querySelectorAll(rowSel), document.getElementById('wiTopBlock'), document.getElementById('world_popup_entries_list')];
+                r.rows = rows.map(e => { const b = e.getBoundingClientRect(); return { row: e.id || e.firstElementChild?.id || e.className, l: Math.round(b.left - holder.left), r: Math.round(holder.right - b.right), scrolls: /auto|scroll/.test(getComputedStyle(e).overflowX) }; });
+                // The lorebook row: one line; the book dropdown shrinks first, to no less than 6em; the row only
+                // scrolls once the dropdown is at that floor.
+                const booksRow = document.getElementById('world_editor_select').parentElement, pick = document.getElementById('world_editor_select');
+                const kids = [...booksRow.children].filter(k => k.getClientRects().length && k.getBoundingClientRect().width > 2);
+                const em = parseFloat(getComputedStyle(pick).fontSize);
+                r.booksRow = { spread: (() => { const mids = kids.map(k => { const b = k.getBoundingClientRect(); return (b.top + b.bottom) / 2; }); return Math.round(Math.max(...mids) - Math.min(...mids)); })(),
+                    pickEm: +((document.querySelector('#world_editor_select ~ .select2-container') ?? pick).getBoundingClientRect().width / em).toFixed(2),
+                    slack: Math.round(booksRow.getBoundingClientRect().right - parseFloat(getComputedStyle(booksRow).paddingRight) - Math.max(...kids.map(k => k.getBoundingClientRect().right))), overflow: booksRow.scrollWidth - booksRow.clientWidth,
+                    labels: [...booksRow.querySelectorAll(':scope > small, #world_create_button > span')].map(e => e.getBoundingClientRect().width > 2) };
+                const tools = wi.querySelector('#world_popup > .flex-container');
+                const filler = document.createElement('div');
+                filler.style.cssText = 'min-width: 1200px; height: 1px; flex: 0 0 auto';
+                tools.append(filler);
+                r.wideRow = { scrolls: tools.scrollWidth > tools.clientWidth, menuWide: wi.scrollWidth - wi.clientWidth, inside: tools.getBoundingClientRect().right <= holder.right + 1 };
+                filler.remove();
+                return r;
+            });
+            for (const row of out.scroll.rows) {
+                expect(Math.abs(row.l) <= 1 && Math.abs(row.r) <= 1, `row ${row.row} is not the bar's width (left ${row.l}, right ${row.r})`);
+            }
+            const br = out.scroll.booksRow;
+            expect(br.spread <= 4, `lorebook row wraps (${br.spread}px between its items' centers)`);
+            expect(br.pickEm >= 5.9, `book dropdown squeezed to ${br.pickEm}em`);
+            expect(br.overflow > 1 || br.slack <= 2, `book dropdown leaves ${br.slack}px of the row unused`);
+            expect(br.overflow <= 1 || br.pickEm <= 6.2, `lorebook row scrolls (${br.overflow}px) while the dropdown is still ${br.pickEm}em`);
+            expect(br.overflow <= 1 || br.labels.every(v => !v), `lorebook row scrolls while "New"/"or" still take room`);
+            for (const row of out.scroll.rows.slice(0, 3)) expect(row.scrolls, `row ${row.row} cannot scroll sideways`);
+            expect(out.scroll.wideRow.scrolls && out.scroll.wideRow.menuWide <= 1 && out.scroll.wideRow.inside, `too-wide row: ${JSON.stringify(out.scroll.wideRow)}`);
+            expect(out.scroll.sideways.length === 0, `parts of the menu can scroll sideways: ${out.scroll.sideways.join(', ')}`);
+            expect(!out.scroll.orphans?.length, `labels without their field: ${[...new Set(out.scroll.orphans)].join(', ')} (${out.scroll.orphans?.length})`);
+            if (out.scroll.entry) expect(out.scroll.entryScrolls && out.scroll.menuWide <= 1 && out.scroll.entryInside, `too-wide entry: ${JSON.stringify(out.scroll)}`);
+        }
         await page.evaluate(() => document.getElementById('toast-container')?.style.setProperty('display', 'none'));
+        await page.evaluate(() => { document.getElementById('WorldInfo').scrollTop = 0; });
         await page.locator('#WorldInfo').screenshot({ path: `${scratch}wi-${engine}-${profile}-${streamlined ? 'sui' : 'full'}.png` });
         await page.evaluate(() => document.getElementById('wtm-feature-compactWorldInfo').click());
         await page.waitForTimeout(400);
