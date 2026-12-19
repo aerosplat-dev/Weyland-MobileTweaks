@@ -235,6 +235,111 @@ export const scenarios = {
         await page.waitForTimeout(2500);
         return out;
     },
+
+    async 'edit-hold'(page) {
+        await openLongChat(page);
+        const vp = page.viewportSize();
+        // Opens the editor on the tallest of the last messages, its top 100px below the chat's top.
+        const openEditor = () => page.evaluate(async () => {
+            const chat = document.getElementById('chat');
+            const mes = [...chat.querySelectorAll('.mes[mesid]')].slice(-12, -1);
+            const target = mes.reduce((a, b) => (b.offsetHeight > a.offsetHeight ? b : a));
+            const offset = () => target.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+            chat.scrollTop += offset() - 100;
+            await new Promise(r => setTimeout(r, 400));
+            window.__wtmTarget = target.getAttribute('mesid');
+            const before = offset();
+            target.querySelector('.mes_edit').click();
+            return { mesid: window.__wtmTarget, before, height: target.offsetHeight };
+        });
+        const offsetNow = () => page.evaluate(() => {
+            const chat = document.getElementById('chat');
+            const t = chat.querySelector(`.mes[mesid="${window.__wtmTarget}"]`);
+            return t.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+        });
+        const cancel = () => page.evaluate(() => document.querySelector('#chat .mes_edit_cancel')?.click());
+
+        const out = { on: await openEditor() };
+        await page.waitForTimeout(600);
+        out.on.afterFocus = await offsetNow();
+        await page.setViewportSize({ width: vp.width, height: 480 });
+        await page.waitForTimeout(600);
+        out.on.afterResize = await offsetNow();
+        expect(Math.abs(out.on.afterFocus - out.on.before) <= 4, `edit box moved on open: ${out.on.before} -> ${out.on.afterFocus}`);
+        expect(Math.abs(out.on.afterResize - out.on.before) <= 4, `edit box moved on keyboard: ${out.on.before} -> ${out.on.afterResize}`);
+        await cancel();
+        await page.setViewportSize(vp);
+        await page.waitForTimeout(800);
+
+        // Same steps with the feature off, to show the check can fail (core + browser behavior).
+        await page.evaluate(() => document.getElementById('wtm-feature-keyboard').click());
+        out.off = await openEditor();
+        await page.waitForTimeout(600);
+        out.off.afterFocus = await offsetNow();
+        await page.setViewportSize({ width: vp.width, height: 480 });
+        await page.waitForTimeout(600);
+        out.off.afterResize = await offsetNow();
+        out.off.reproducesJump = Math.abs(out.off.afterResize - out.off.before) > 50;
+        await cancel();
+        await page.setViewportSize(vp);
+        await page.evaluate(() => document.getElementById('wtm-feature-keyboard').click());
+        await page.waitForTimeout(2500);
+        return out;
+    },
+
+    async anchor(page) {
+        await openLongChat(page);
+        const vp = page.viewportSize();
+        const edge = () => page.evaluate(() => {
+            const chat = document.getElementById('chat');
+            const bottom = chat.getBoundingClientRect().bottom;
+            const mes = [...chat.querySelectorAll('.mes[mesid]')].filter(m => m.getBoundingClientRect().top < bottom).at(-1);
+            return { id: mes.getAttribute('mesid'), into: bottom - mes.getBoundingClientRect().top };
+        });
+        await page.evaluate(() => { const c = document.getElementById('chat'); c.scrollTop = (c.scrollHeight - c.clientHeight) * 0.6; });
+        await page.waitForTimeout(500);
+        const out = { before: await edge() };
+        await page.focus('#send_textarea');
+        await page.setViewportSize({ width: vp.width, height: 480 });
+        await page.waitForTimeout(700);
+        out.shrunk = await edge();
+        await page.setViewportSize(vp);
+        await page.waitForTimeout(700);
+        out.restored = await edge();
+        for (const k of ['shrunk', 'restored']) {
+            expect(out[k].id === out.before.id && Math.abs(out[k].into - out.before.into) <= 4,
+                `${k}: bottom edge ${out[k].id}+${Math.round(out[k].into)} vs before ${out.before.id}+${Math.round(out.before.into)}`);
+        }
+        return out;
+    },
+
+    async streaming(page) {
+        await openLongChat(page);
+        const vp = page.viewportSize();
+        await page.focus('#send_textarea');
+        await page.setViewportSize({ width: vp.width, height: 480 });
+        await page.evaluate(() => { const c = document.getElementById('chat'); c.scrollTop = c.scrollHeight; });
+        await page.waitForTimeout(600);
+        const state = () => page.evaluate(() => { const c = document.getElementById('chat'); return { top: c.scrollTop, max: c.scrollHeight - c.clientHeight }; });
+        const out = { start: await state() };
+        // Model streamed text: grow the last message, then scroll the way core's auto-scroll does.
+        await page.evaluate(() => {
+            const block = document.createElement('div');
+            block.id = 'wtm-test-stream';
+            block.style.height = '600px';
+            document.querySelector('#chat .mes:last-child .mes_text').append(block);
+        });
+        await page.waitForTimeout(300);
+        out.grown = await state();
+        expect(Math.abs(out.grown.top - out.start.top) <= 2, `keeper scrolled on its own when content grew: ${out.start.top} -> ${out.grown.top}`);
+        await page.evaluate(() => { const c = document.getElementById('chat'); c.scrollTop = c.scrollHeight; });
+        await page.waitForTimeout(500);
+        out.followed = await state();
+        expect(out.followed.max - out.followed.top <= 2, `core's auto-scroll was reverted: top ${out.followed.top} max ${out.followed.max}`);
+        await page.evaluate(() => document.getElementById('wtm-test-stream')?.remove());
+        await page.setViewportSize(vp);
+        return out;
+    },
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
