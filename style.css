@@ -87,12 +87,26 @@ body.wtm-topbar #top-settings-holder .drawer-icon {
         order: 3;
     }
 
-    body.wtm-input #nonQRFormItems > #leftSendForm {
-        padding-left: 6px;
+    /* Moonlit's sizes: a little room around the row, 16px icons, and each left button kept at core's
+       button width so the tap target stays large. */
+    body.wtm-input #nonQRFormItems {
+        gap: 5px;
+        padding: 5px 10px;
     }
 
-    body.wtm-input #nonQRFormItems > #rightSendForm {
-        padding-right: 6px;
+    body.wtm-input #leftSendForm > div,
+    body.wtm-input #rightSendForm > div,
+    body.wtm-input #nonQRFormItems #options_button {
+        font-size: 16px;
+    }
+
+    body.wtm-input #leftSendForm > div {
+        width: var(--bottomFormBlockSize);
+    }
+
+    /* Room under the QuickReplies bar, plus the home-indicator area on phones that have one. */
+    body.wtm-input #send_form > #qr--bar {
+        margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     /* One row of QuickReplies. The full layout already forces one row (quick-reply-ext); Streamlined

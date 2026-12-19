@@ -135,6 +135,8 @@ export const scenarios = {
                 wrap: getComputedStyle(document.querySelector('#qr--bar > .qr--buttons')).flexWrap,
                 sendHit: Boolean(hit && hit.closest('#send_but')),
                 // The seam between the chat and the input: no gap, no border line.
+                icons: [...document.querySelectorAll('#leftSendForm > div, #rightSendForm > div')].filter(e => e.offsetParent).map(e => ({ id: e.id, font: parseFloat(getComputedStyle(e).fontSize), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) })),
+                qrBelow: document.getElementById('form_sheld').getBoundingClientRect().bottom - document.getElementById('qr--bar').getBoundingClientRect().bottom,
                 seam: (() => { const c = document.getElementById('chat'); return { gap: document.getElementById('form_sheld').getBoundingClientRect().top - c.getBoundingClientRect().bottom, border: parseFloat(getComputedStyle(c).borderBottomWidth) }; })(),
             };
         });
@@ -143,9 +145,13 @@ export const scenarios = {
             const mid = (b) => (b.t + b.b) / 2;
             expect(Math.abs(mid(m.left) - mid(m.ta)) <= 3 && Math.abs(mid(m.right) - mid(m.ta)) <= 3, `not one row: left ${mid(m.left)}, text ${mid(m.ta)}, right ${mid(m.right)}`);
             expect(m.left.r <= m.ta.l + 1 && m.ta.r <= m.right.l + 1, 'order is not left buttons, text box, send');
-            expect(Math.abs(m.left.l - m.nonQR.l) <= 2 && Math.abs(m.right.r - m.nonQR.r) <= 2, 'button groups not at the edges');
+            // At the edges, inside the row's 10px side padding.
+            expect(Math.abs(m.left.l - m.nonQR.l - 10) <= 2 && Math.abs(m.nonQR.r - m.right.r - 10) <= 2, `button groups not at the edges: left ${m.left.l - m.nonQR.l}, right ${m.nonQR.r - m.right.r}`);
             expect(m.qr.t >= m.nonQR.b - 1, `QR bar (top ${m.qr.t}) not below the input (bottom ${m.nonQR.b})`);
             if (streamlined) expect(m.qr.h <= 39, `QR bar ${m.qr.h}px tall, more than one row`);
+            expect(m.icons.every(i => i.font === 16), `input icons not 16px: ${JSON.stringify(m.icons)}`);
+            expect(m.icons.every(i => i.w >= 24 && i.h >= 24), `input buttons too small to tap: ${JSON.stringify(m.icons)}`);
+            expect(m.qrBelow >= 8, `only ${m.qrBelow}px under the QR bar`);
         } else {
             expect(m.qr.b <= m.nonQR.t + 1, 'wide screen: QR bar should stay above the input as in core');
         }
