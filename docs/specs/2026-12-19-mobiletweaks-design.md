@@ -1,0 +1,321 @@
+# Weyland-MobileTweaks: phone and tablet quality-of-life
+
+Status: approved by the operator 2026-12-19.
+
+## 1. Intent
+
+The operator uses Weyland Tavern daily on phones and tablets in every popular mobile browser,
+including Safari on iOS. Five annoyances make that unpleasant:
+
+1. Chat text gets bigger when rotating portrait to landscape and does not shrink back.
+2. Message text is too large on tablets (both orientations) and on phones in landscape.
+3. Tapping the chat input opens the keyboard (correct) but the chat loses its scroll position.
+4. Editing an earlier message with the keyboard open makes it easy to lose your place.
+5. Entering any text field (persona fields, settings) makes the page scroll position unwieldy.
+
+Moonlit Echoes (a third-party theme the operator installed personally; not part of Weyland's
+tracked files) currently provides the mobile layout the operator likes, but it also forces message
+text to a fixed `15px` that overrides SillyTavern's Font Scale, and it brings a lot of visual
+restyling the operator does not need. The plan is to rebuild the few *functional* Moonlit features
+the operator values in a new first-party extension, retire Moonlit, and fix the text-size and
+keyboard issues in the same extension.
+
+Success: on phone and tablet, text size is right for the device and stays put on rotation; opening
+or closing the keyboard never loses your place in the chat, in a message being edited, or in a
+form field; the top bar and input area work as they do under Moonlit today; nothing in Weyland's
+official extensions has to change.
+
+## 2. Goals, non-goals, anti-goals
+
+Goals
+- Per-device text size that replaces SillyTavern's account-wide Font Scale slider.
+- Stop browser text auto-inflation on rotation.
+- Keyboard-aware scroll handling for the chat, message editing, and every text field.
+- Rebuild from Moonlit: centered top bar with fixed gaps; phone input layout with the QuickReplies
+  bar below the input; (a) hidden scrollbars on narrow screens; (b) side menus sized to the screen
+  and stopping above the input area; (c) no top-menu slide animations; (f) no spin arrows in
+  number fields.
+- Works identically with Streamlined UI on and off (Weyland UI Switch flips between them).
+
+Non-goals
+- Colours, blur, borders, avatar styles, chat styles, or any other Moonlit look-and-feel option.
+- Moonlit's (d) inline name/timestamp line and (e) compact World Info headers (operator: ignore
+  for now).
+- Changing how the QuickReplies set or its buttons behave; only where the bar sits and how tall it
+  is on narrow screens.
+
+Anti-goals (failure even if it technically works)
+- Moving DOM elements around. Streamlined UI already relocates elements in this area; two
+  extensions relocating nodes near each other will fight.
+- Editing official code: core SillyTavern, Streamlined UI, Weyland UI Switch, quick-reply /
+  quick-reply-ext, Weyland-Formatter, WeyPhone, Weyland-LTM, or any tracked `default-user`
+  content. All read-only.
+- Breaking WeyPhone's or Weyland-LTM's own keyboard handling. Weyland-LTM sizes its panel from
+  `visualViewport` (`Weyland-LTM/mobile-ui.js`). WeyPhone's portal is `position: fixed;
+  height: 100dvh` and uses `visualViewport` only for `--wp-topbar-bottom`; on iOS it currently
+  relies on WebKit's own page slide to lift its composer above the keyboard.
+- A text-size change on one device changing another device.
+- Shrinking touch targets on phones to the point they are hard to hit.
+
+## 3. Constraints
+
+- Lives at `SillyTavern/data/default-user/extensions/Weyland-MobileTweaks/`, its own nested git repo
+  (house pattern, like Weyland-Persona; remote `aerosplat-dev/Weyland-MobileTweaks` when the operator
+  asks for a push). Never commit to the parent WeylandTavern repo.
+- House conventions (see project CLAUDE.md): `MODULE_NAME` = display name, used as the
+  `extensionSettings` key and log/toast prefix; `defaultSettings` + `getSettings()` with
+  `structuredClone` and back-fill; author "Weyland University"; `auto_update: false`; one unique
+  id/class prefix, here `wtm-`. No hardcoded extension-location strings: derive the folder from
+  `import.meta.url` if a template or asset path is needed.
+- No DOM relocation. Restyle stock elements where they sit (`#top-settings-holder`, `.drawer`,
+  `#send_form`, `#nonQRFormItems`, `#leftSendForm`, `#rightSendForm`, `#qr--bar`,
+  `.drawer-content`, `.fillLeft`/`.fillRight`, `#left-nav-panel`/`#right-nav-panel`). Reorder with
+  CSS (`order`, grid areas), never by moving nodes.
+- Every rule is scoped under a body class that exists only while the feature is on (for example
+  `body.wtm-topbar`), so a disabled feature leaves zero residue and specificity beats core and
+  Streamlined UI without relying on load order. Streamlined UI loads at 999 and UI Switch at 1000.
+- Platform quirks: at `max-width: 1000px` core sets `body { position: fixed; overflow: hidden;
+  touch-action: none }` (`css/mobile-styles.css`); above 1000px (a landscape tablet) it does not, so
+  keyboard work must cover both cases. `<html>` carries an identity transform. Any
+  `position: fixed` work must account for this.
+- Core already compensates for `#chat` resizing: a `ResizeObserver` in `RossAscends-mods.js`
+  (~line 870, only where `CSS.supports('field-sizing','content')`) shifts `scrollTop` by the
+  height delta whenever the view is not at the bottom. Anything we add must not double that
+  correction.
+- SillyTavern's own phone layout switches at `max-width: 1000px`. Layout features use that same
+  breakpoint. A portrait tablet therefore gets the phone input layout, a landscape tablet the
+  desktop one, matching Moonlit today. (Operator-confirmed.)
+- On iOS every browser is WebKit, so "all browsers on iPhone" is one engine. Android Chrome and
+  Firefox differ: the viewport meta in core `index.html` has `interactive-widget=resizes-content`,
+  which Android Chrome honors (the layout shrinks when the keyboard opens) and iOS ignores (iOS
+  pans the visual viewport instead).
+- No automated test can open a real on-screen keyboard or reproduce iOS text inflation, and
+  development is headless (Playwright only). Keyboard behavior is verified against emulated models
+  on WebKit, Chromium and Firefox (section 6); anything only verified against a model is called out
+  so the operator can spot-check it on their own devices in normal use.
+
+## 4. Approaches considered
+
+- **A. Additive extension: scoped CSS plus small scripts, no DOM moves (chosen).** Styles stock
+  elements in place; JS only for what CSS cannot do (per-device storage, keyboard and scroll,
+  measuring the input area). Each feature has its own on/off switch. Works in both Streamlined and
+  full layouts because nothing depends on an element's position in the DOM.
+- B. DOM rearrangement like Streamlined UI's patcher. Rejected: collides with Streamlined UI's own
+  moves in the same area and with UI Switch's layout reloads.
+- C. CSS only. Rejected: cannot store a size per device or react to the keyboard, which is
+  issues 1 to 5.
+
+Text size, considered separately:
+- **Replace the Font Scale slider with an explicit per-device pixel size (chosen).**
+- Keep Font Scale as a multiplier over per-device base sizes. Rejected: the slider is still saved
+  account-wide, so adjusting it on the tablet still changes the phone.
+- Hijack the existing slider's save path. Rejected: core and theme switching both write
+  `font_scale`; fighting them is fragile.
+
+## 5. Design
+
+### 5.1 Device type
+
+A small pure function classifies the device once at startup and again on screen changes:
+- `phone`: coarse pointer (touch) and the screen's shorter side is under 600 CSS px.
+- `tablet`: coarse pointer and the shorter side is 600 CSS px or more.
+- `desktop`: everything else.
+
+Use the screen's shorter side, not the current width, so rotating never changes the type. The
+result is set as a class on `<body>` (`wtm-device-phone|tablet|desktop`) and used for text-size
+defaults and the settings label. Layout features do **not** use it; they use the 1000px media query
+(5.4, 5.5). Thresholds are the builder's call within this intent.
+
+### 5.2 Text size (issues 1 and 2)
+
+- **Stop auto-inflation:** `html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }`
+  while the feature is on. This is expected to fix issue 1 on its own and part of issue 2.
+- **Per-device size:** one pixel value per device, stored in `localStorage` (key prefixed `wtm:`),
+  never in `settings.json`. Note for the operator's expectations: storage is per browser, so Safari
+  and Chrome on the same phone, or an iOS home-screen web app, each keep their own value.
+- **Defaults by device type** when the device has no stored value: desktop `15px` (today's size),
+  tablet and phone starting points chosen by the builder; the operator adjusts them from the
+  control afterwards.
+- **Scope (operator decision): all text follows the chosen size; bars, icons and buttons keep
+  their standard size.** Core derives the controls from `--mainFontSize` too (`style.css` ~104-111):
+  `--bottomFormBlockPadding`, `--bottomFormIconSize` (and through it `--bottomFormBlockSize`),
+  `--topBarIconSize`, `--topBarBlockPadding` (and through them `--topBarBlockSize`). Pin those to
+  the values they have at the standard 15px (for example `--topBarIconSize: 30px`) so a smaller
+  text size never shrinks the top bar, its icons or the send-row buttons. Other `--mainFontSize`
+  consumers that are really control sizes rather than text can be pinned the same way if live
+  testing shows they shrink touch targets (builder's call).
+- **How it applies:** set `--mainFontSize` inline on `document.documentElement` with `important`
+  priority, plus the pinned control variables above. Core defines
+  `--mainFontSize: calc(var(--fontScale) * 15px)` in `style.css` and only ever writes `--fontScale`
+  inline, so overriding `--mainFontSize` takes over all text sized from it and is immune to theme
+  switches, which rewrite `font_scale`. `power_user.font_scale` is never written. Turning the
+  feature off removes the inline properties and core's Font Scale applies again.
+- **The control:** hide the Font Scale block (the container around `#font_scale`, found from
+  `#font_scale` itself, not a hardcoded path) and insert in its place "Text size (this device)":
+  a slider plus number field in whole pixels (range is the builder's call, roughly 10 to 24), a
+  "Reset to default" action, and a small note naming the detected device type. This spot is in
+  User Settings in the full layout and inside the merged Settings panel under Streamlined UI; it
+  must be found and work in both.
+- **Moonlit still enabled:** Moonlit pins message paragraphs with an inline `!important`
+  `--messageTextFontSize`. Do not fight it. If Moonlit is enabled, show a one-line note under the
+  control saying message text will not follow until Moonlit is turned off.
+
+### 5.3 Keyboard and scroll (issues 3, 4 and 5)
+
+Behavior the operator should see:
+- **Chat:** opening or closing the keyboard keeps whatever was at the bottom edge of the chat at
+  the bottom edge. If you were at the very bottom, you stay at the very bottom.
+- **Editing a message:** while a message's edit box has focus, the line with the caret stays
+  visible above the keyboard as the box grows, and the chat does not jump away from it.
+- **Any text field** (persona fields, settings, drawers, popups): focusing a field and typing
+  keeps the caret line visible above the keyboard with the smallest scroll that achieves it. No
+  scroll at all if it is already visible.
+- **iOS:** the whole page must not slide up when the keyboard opens. The app area should behave as
+  if it had been resized to the visible area, which is what Android already does.
+
+Mechanism (direction; details are the builder's):
+- **What the operator sees (firsthand, all browsers):** two different failures in two contexts.
+  - In the chat, the keyboard appearing always pushes the chat to the very bottom of the last
+    message. Editing a message higher up, you lose your place entirely. This is a **jump to the
+    bottom**, not a drift.
+  - In menu fields (persona fields and similar), the keyboard covers the field being typed into.
+- **Diagnose the jump first.** Core's own observer should not cause it: it only shifts by the
+  height delta when not at the bottom. Before building the anchor, reproduce with Moonlit disabled
+  (a simulated viewport shrink while an edit box higher up has focus) and find what scrolls
+  `#chat` to the bottom. Candidates seen in code: `browser-fixes.js` `fixFunkyPositioning`, which
+  on mobile flips `<html>` to `position: fixed` for one frame on every `resize`; a
+  `scrollChatToBottom()` path (`script.js` ~2231) firing on some event; Moonlit's observers and its
+  `#send_form { transition: all 0.5s }`. Our fix must neutralize the real cause from outside
+  (restoring the position afterwards, or preventing the trigger) without editing core.
+- Keep an up-to-date **chat anchor** from `#chat` scroll events: whether the view is at the
+  bottom, plus the message element at the bottom edge and its offset. On a `#chat` size change
+  (`ResizeObserver`), restore from the anchor by computing the **absolute** `scrollTop` (never by
+  adding a delta), so the result is correct whether or not core's observer ran first. Only size
+  changes trigger a restore, so SillyTavern's own auto-scroll during streaming is left alone. On
+  iOS `#chat` does not resize when the keyboard opens until the page-slide fix below is active.
+- When a message edit box has focus, the restore targets the caret instead of the anchor.
+- Track `window.visualViewport` (`resize` and `scroll`) to know the visible height and whether
+  the keyboard is open. Expose it as CSS variables (`--wtm-vvh`, `--wtm-vvtop`) for 5.5(b).
+- **iOS page-slide fix:** while the keyboard is open, size the app to the visible height and keep
+  the window scrolled to the top so WebKit has nothing to pan. The exact technique is the
+  builder's call; verify it on WebKit against the iOS keyboard model (section 6). **It applies only while the focused field
+  is inside SillyTavern's own UI** (`#sheld`, the top-bar drawers, side panels, core popups). When
+  focus is inside any other overlay, WeyPhone's portal included, it stands down and lets WebKit
+  slide the page as it does today (operator review: builder's call, see section 9). Verify
+  Weyland-LTM's panel still fits with the fix active, and WeyPhone's composer with it standing
+  down.
+- Caret visibility: on `focusin`, `input`, and `selectionchange` while the keyboard is open,
+  compute the caret line's position (a mirror measurement for textareas is fine) and scroll the
+  nearest scrollable ancestor only if that line is hidden.
+
+### 5.4 Layout rebuilt from Moonlit
+
+**Top bar (all widths, as Moonlit did):** `#top-settings-holder` shrinks to its content
+(`width: auto`, still centered) instead of spanning `--sheldWidth`, and each `.drawer` is
+`width: auto` with a fixed gap between icons (use flex `gap`; the value is the builder's call,
+roughly Moonlit's look). Streamlined UI puts two non-drawer items in the top bar,
+`#option_close_chat.home_button` and `#external_import_button` (renamed `#wt-char-menu-btn` by
+Weyland-Downloader), both styled `width: 100%` in `streamlined-ui/style.css`. They must also
+shrink to their content and sit in the same row with the same gap.
+
+**Phone input area (`max-width: 1000px`):**
+- `#nonQRFormItems` becomes a two-row grid: `#send_textarea` spans the full first row;
+  `#leftSendForm` sits bottom-left and `#rightSendForm` bottom-right.
+- The QuickReplies bar (`#qr--bar`) moves below the input with CSS `order` inside `#send_form`
+  (`#file_form` first, `#nonQRFormItems` second, `#qr--bar` third).
+- The QuickReplies bar stays one row tall, matching the operator's current Moonlit choice. In the
+  full layout quick-reply-ext already forces one non-wrapping row with shrinking buttons
+  (`body:not(.streamlined-ui) #qr--bar > .qr--buttons { flex-wrap: nowrap }`); leave that rule
+  alone. Under Streamlined UI, where buttons wrap, cap the bar at one row's height with scrolling
+  for the rest. No row-count setting (builder's call, see section 9).
+- Bottom-row icons at a comfortable touch size (Moonlit used 16px glyphs and the standard
+  `--bottomFormBlockSize` width). Moonlit's focus glow and rounded corners are look-and-feel; omit.
+- Must work with both quick-reply-ext's `body:not(.streamlined-ui) #qr--bar` rules and
+  Streamlined UI's `#qr--bar` rules in place.
+
+### 5.5 Moonlit carry-overs
+
+- **(a) Hidden scrollbars** at `max-width: 1000px`: `scrollbar-width: none` and
+  `::-webkit-scrollbar { display: none }`. Scrolling itself is unaffected. Whether to also remove
+  the padding Moonlit stripped from a few scroll containers is the builder's call.
+- **(b) Menus fit the screen**, reproducing what the operator's two Moonlit options
+  (`forceFixedMenuHeight` + `newMenuMaxHeight`) actually do today:
+  - Side panels (`.fillLeft`, `.fillRight`, `#left-nav-panel`, `#right-nav-panel`) are locked to
+    the full height below the top bar. (Moonlit's smaller max height for these never takes effect,
+    because its `min-height` wins.)
+  - Top-bar menus (`.drawer-content`: settings, persona, World Info, extensions) stop above the
+    input area at every width: max height = visible height minus top bar minus input area.
+  - The input area's height comes from a `ResizeObserver` on `#form_sheld` written to
+    `--wtm-formHeight`. With the keyboard open, use the visible height from 5.3, not `dvh` (iOS
+    does not shrink `dvh` for the keyboard). Persona fields (issue 5) live in a `.drawer-content`,
+    so this and 5.3 must work together.
+  - Skip this feature when SillyTavern's MovingUI is on (Moonlit warned it conflicts).
+- **(c) No top-menu animations:** remove transitions on `.drawer-content`, `.fillLeft`,
+  `.fillRight`.
+- **(f) No number-field spin arrows** (all widths): hide WebKit spin buttons and use
+  `appearance: textfield`.
+
+### 5.6 Settings
+
+- An inline drawer "Weyland-MobileTweaks" in `#extensions_settings2` (house style like
+  Weyland-Proofreader: native ST classes, no custom panel). Under Streamlined UI this panel lives
+  inside the merged Settings panel; it must work there too.
+- One on/off switch per feature, all on by default: Text size, Keyboard and scroll, Centered top
+  bar, Phone input layout, Hidden scrollbars, Menus fit the
+  screen, No menu animations, Hide number arrows. These switches are account-wide
+  (`extension_settings`); only the text size value is per device.
+- Toggling a switch applies immediately (add or remove the body class, attach or detach
+  listeners), no reload.
+
+### 5.7 Retiring Moonlit
+
+The operator does this themselves after the extension is verified, not as part of the build:
+first disable Moonlit in Manage extensions (reversible), live with it, then uninstall. Losing
+Moonlit's styling and the red accent from its "Weyland" preset is accepted. During development,
+verify with Moonlit **disabled**, and once with it enabled to confirm the 5.2 note appears and
+nothing breaks.
+
+## 6. Verification
+
+- Unit tests (`node --test`, bounded with timeout and heap cap) for the pure logic: device
+  classification, per-device size storage and defaults, chat-anchor restore math, caret-visibility
+  scroll math, settings back-fill.
+- Live Playwright on `default-user` (snapshot and restore `settings.json`) is the **only** live
+  test tool: development runs on a headless, terminal-only server, so there is no real device and
+  no operator hand-off for testing. Run every live check on all three Playwright engines:
+  **WebKit** (closest to iOS Safari, and to every iOS browser), **Chromium** (Android Chrome) and
+  **Firefox** (Android Firefox). Use mobile emulation: phone portrait and landscape, tablet
+  portrait and landscape, desktop; `hasTouch`/`isMobile` where the engine supports it (Firefox does
+  not support `isMobile`; emulate with viewport plus touch where possible). Streamlined UI on and off.
+- Check: top bar, input layout, QuickReplies bar position and one-row cap, menu heights, text size
+  per device class with controls kept at standard size, Font Scale replaced, auto-inflation
+  disabled (`text-size-adjust` computed), the jump-to-bottom reproduced and fixed with an edit box
+  focused higher up, menu-field caret kept visible, WeyPhone and Weyland-LTM panels still fit.
+- Keyboard simulation: shrink the viewport (`setViewportSize`) to model Android's layout resize,
+  and for the iOS model keep the layout size while emulating the visual-viewport shrink and page
+  pan (for example by stubbing `visualViewport` height/offset and dispatching its events). These
+  are models, not the real thing: state in each report which behaviors were only verified against
+  a model, so the operator knows what to spot-check on their own devices in normal use.
+
+## 7. Left to the builder
+
+File layout and module split; exact device thresholds; default pixel sizes for phone and tablet
+(operator adjusts afterwards); slider range; top-bar gap value; caret measurement technique; the
+exact iOS page-slide technique (must pass the WebKit model check); whether to strip Moonlit's
+scroll-container padding with (a).
+
+## 8. Parked
+
+- A separate phone-landscape size, if the auto-inflation fix does not settle issue 2 for phones.
+- Moonlit (d) inline name/timestamp and (e) compact World Info headers.
+
+## 9. Calls made after the builder review (operator may override)
+
+- Menus fit the screen (5.5 b) reproduces Moonlit's real effect: side panels full height, top-bar
+  menus stop above the input area.
+- QuickReplies bar: one row, no row-count setting; quick-reply-ext's own full-layout rule is left
+  untouched.
+- iOS page-slide fix stands down when focus is outside SillyTavern's own UI, so WeyPhone keeps
+  today's behavior.
+- Chat anchor restores an absolute position and is built only after diagnosing what causes the
+  jump to the bottom.
