@@ -85,13 +85,18 @@ export async function openSession(engine, profileName, { moonlit = false, stream
     }, { u: WT_USER, p: WT_PASS });
     if (status !== 200) throw new Error(`Login failed: ${status}`);
     await page.goto(WT_URL, { waitUntil: 'domcontentloaded' });
+    await waitForApp(page);
+    return { browser, context, page };
+}
+
+/** Waits until core and the extensions are up (also after page.reload()). */
+export async function waitForApp(page) {
     // getContext() throws while core's modules are still initializing; treat that as not ready yet.
     await page.waitForFunction(() => {
         try { return window.SillyTavern?.getContext?.()?.characters?.length > 0 && Boolean(document.querySelector('#send_textarea')); } catch { return false; }
     }, null, { timeout: 120000 });
     await page.waitForTimeout(2500);
     await dismissPopups(page);
-    return { browser, context, page };
 }
 
 /** Startup sometimes opens a core popup (QuickReply prompts and similar); log its text and close it. */

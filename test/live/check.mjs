@@ -1,5 +1,5 @@
 // node test/live/check.mjs <engine> <scenario> [--profile=<name>] [--streamlined|--full] [--moonlit]
-import { openSession, openLongChat, PROFILES, scratch } from './harness.mjs';
+import { openSession, openLongChat, waitForApp, PROFILES, scratch } from './harness.mjs';
 
 const args = process.argv.slice(2);
 const [engine, scenario] = args.filter(a => !a.startsWith('--'));
@@ -167,6 +167,71 @@ export const scenarios = {
         await page.evaluate(() => { document.getElementById('wtm-feature-menuFit').click(); document.getElementById('wtm-feature-keyboard').click(); });
         out.back = await page.evaluate(() => /--wtm-vvh/.test(document.documentElement.getAttribute('style') ?? ''));
         expect(out.back, 'tracker did not restart');
+        await page.waitForTimeout(2500);
+        return out;
+    },
+
+    async 'text-size'(page) {
+        await openLongChat(page);
+        const device = PROFILES[profile].touch ?? 'desktop';
+        const defaults = { desktop: 15, tablet: 14, phone: 15 };
+        const sizes = () => page.evaluate(() => {
+            const fs = s => { const e = document.querySelector(s); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
+            const html = getComputedStyle(document.documentElement);
+            return {
+                fontScaleHidden: document.getElementById('font_scale').closest('.flex-container').classList.contains('wtm-hidden'),
+                control: document.getElementById('wtm-text-size')?.value ?? null,
+                detected: document.querySelector('#wtm-text-size-block .wtm-text-size-meta')?.textContent ?? null,
+                moonlitNote: document.getElementById('wtm-text-size-moonlit') ? !document.getElementById('wtm-text-size-moonlit').hidden : null,
+                body: fs('body'), mes: fs('#chat .mes_text'), input: fs('#send_textarea'), icon: fs('.drawer-icon'),
+                topBar: document.getElementById('top-bar').getBoundingClientRect().height,
+                sendBtn: parseFloat(getComputedStyle(document.getElementById('send_but')).fontSize),
+                adjust: html.getPropertyValue('text-size-adjust') || html.getPropertyValue('-webkit-text-size-adjust'),
+                adjustSupported: CSS.supports('text-size-adjust', '100%') || CSS.supports('-webkit-text-size-adjust', '100%'),
+                fontScale: SillyTavern.getContext().powerUserSettings.font_scale,
+            };
+        });
+        const setSize = (px) => page.evaluate((v) => { const r = document.getElementById('wtm-text-size'); r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true })); }, px);
+        const out = { start: await sizes() };
+        await page.evaluate(() => localStorage.removeItem('wtm:textSize'));
+        out.start = await sizes();
+        expect(out.start.fontScaleHidden, 'Font Scale block not hidden');
+        expect(out.start.detected?.includes(`Detected: ${device[0].toUpperCase()}${device.slice(1)}`), `detected line: ${out.start.detected}`);
+        // Only engines that implement text-size-adjust (mobile browsers; Chromium) can show it.
+        if (out.start.adjustSupported) expect(out.start.adjust.trim() === '100%', `text-size-adjust ${out.start.adjust}`);
+        else out.adjustNote = `${engine} does not implement text-size-adjust; not verifiable here`;
+        if (moonlit) {
+            expect(out.start.moonlitNote === true, 'Moonlit note not shown');
+            return out;
+        }
+        expect(out.start.moonlitNote === false, 'Moonlit note shown without Moonlit');
+
+        await setSize(12);
+        out.at12 = await sizes();
+        expect(out.at12.body === 12, `body ${out.at12.body}px at 12`);
+        expect(out.at12.input === 12, `input ${out.at12.input}px at 12`);
+        expect(out.at12.mes < out.start.mes, `message text did not shrink (${out.start.mes} -> ${out.at12.mes})`);
+        expect(out.at12.icon === out.start.icon && Math.abs(out.at12.topBar - out.start.topBar) < 0.5 && out.at12.sendBtn === out.start.sendBtn,
+            `controls changed size: icon ${out.start.icon}->${out.at12.icon}, bar ${out.start.topBar}->${out.at12.topBar}, send ${out.start.sendBtn}->${out.at12.sendBtn}`);
+        expect(out.at12.fontScale === out.start.fontScale, 'font_scale changed');
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitForApp(page);
+        out.reloaded = await sizes();
+        expect(out.reloaded.control === '12' && out.reloaded.body === 12, `size not kept after reload: ${out.reloaded.control} / ${out.reloaded.body}px`);
+
+        await page.evaluate(() => document.getElementById('wtm-text-size-reset').click());
+        out.reset = await sizes();
+        expect(out.reset.body === defaults[device] && out.reset.control === String(defaults[device]), `reset gave ${out.reset.body}px / ${out.reset.control}, expected ${defaults[device]}`);
+
+        await page.evaluate(() => document.getElementById('wtm-feature-textSize').click());
+        out.off = await page.evaluate(() => ({
+            fontScaleHidden: document.getElementById('font_scale').closest('.flex-container').classList.contains('wtm-hidden'),
+            control: Boolean(document.getElementById('wtm-text-size-block')),
+            inline: document.body.style.getPropertyValue('--mainFontSize'),
+        }));
+        expect(!out.off.fontScaleHidden && !out.off.control && out.off.inline === '', `residue after off: ${JSON.stringify(out.off)}`);
+        await page.evaluate(() => document.getElementById('wtm-feature-textSize').click());
         await page.waitForTimeout(2500);
         return out;
     },

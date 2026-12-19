@@ -1,6 +1,21 @@
 /* Weyland-MobileTweaks. Every rule is scoped under a feature body class (see lib/settings.js). */
 
-/* Text size per device: body.wtm-textsize */
+/* Text size per device: body.wtm-textsize. The size itself is set inline on <body> by index.js,
+   which also sets text-size-adjust inline on <html>; this rule is a backup for browsers with :has(). */
+html:has(> body.wtm-textsize) {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body.wtm-textsize .wtm-hidden {
+    display: none !important;
+}
+
+body.wtm-textsize #wtm-text-size-block .wtm-text-size-meta,
+body.wtm-textsize #wtm-text-size-block .wtm-text-size-moonlit {
+    opacity: 0.7;
+    text-align: center;
+}
 
 /* Keyboard and scroll fixes: body.wtm-keyboard */
 

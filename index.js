@@ -2,9 +2,11 @@ import { MODULE_NAME, FEATURES, getSettings } from './lib/settings.js';
 import { classifyDevice } from './lib/device.js';
 import { mountSettingsPanel } from './lib/ui/settingsPanel.js';
 import { createViewportTracker } from './lib/runtime/viewport.js';
+import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, readTextSize, writeTextSize, clearTextSize } from './lib/textSize.js';
+import { mountTextSizeControl } from './lib/ui/textSizeControl.js';
 
 const LOG_PREFIX = `[${MODULE_NAME}]`;
-const { extensionSettings, saveSettingsDebounced } = SillyTavern.getContext();
+const { extensionSettings, saveSettingsDebounced, eventSource, eventTypes } = SillyTavern.getContext();
 const settings = getSettings(extensionSettings);
 
 function logError(what, error) {
@@ -31,6 +33,62 @@ function releaseTracker() {
 }
 
 features.menuFit = { start: acquireTracker, stop: releaseTracker };
+
+// Text size per device. Set on <body>, not <html>: core resolves its bar and icon sizes from
+// --mainFontSize on :root, so those keep their standard size while all text follows this one.
+const DEVICE_LABELS = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop' };
+let textSizeControl = null;
+
+/** localStorage, or a stand-in that throws, when the browser refuses access to it. */
+function deviceStorage() {
+    try {
+        return window.localStorage;
+    } catch {
+        const denied = () => { throw new Error('localStorage unavailable'); };
+        return { getItem: denied, setItem: denied, removeItem: denied };
+    }
+}
+
+function applyTextSize(px) {
+    document.body.style.setProperty('--mainFontSize', `${px}px`, 'important');
+    textSizeControl?.setValue(px);
+}
+
+function moonlitActive() {
+    return document.documentElement.style.getPropertyValue('--messageTextFontSize') !== '';
+}
+
+features.textSize = {
+    start() {
+        const device = detectDevice();
+        const html = document.documentElement.style;
+        html.setProperty('-webkit-text-size-adjust', '100%');
+        html.setProperty('text-size-adjust', '100%');
+        textSizeControl = mountTextSizeControl({
+            doc: document,
+            deviceLabel: DEVICE_LABELS[device],
+            value: readTextSize(deviceStorage(), device),
+            min: TEXT_SIZE_MIN,
+            max: TEXT_SIZE_MAX,
+            onChange: (px) => applyTextSize(writeTextSize(deviceStorage(), px)),
+            onReset: () => {
+                clearTextSize(deviceStorage());
+                applyTextSize(readTextSize(deviceStorage(), detectDevice()));
+            },
+            moonlitActive: moonlitActive(),
+        });
+        applyTextSize(readTextSize(deviceStorage(), device));
+    },
+    stop() {
+        document.body.style.removeProperty('--mainFontSize');
+        const html = document.documentElement.style;
+        html.removeProperty('-webkit-text-size-adjust');
+        html.removeProperty('text-size-adjust');
+        textSizeControl?.destroy();
+        textSizeControl = null;
+    },
+};
+eventSource.on(eventTypes.SETTINGS_UPDATED, () => textSizeControl?.setMoonlitActive(moonlitActive()));
 features.keyboard = { start: acquireTracker, stop: releaseTracker };
 
 function detectDevice() {
