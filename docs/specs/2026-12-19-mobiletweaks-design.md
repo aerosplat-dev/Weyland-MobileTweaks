@@ -434,3 +434,9 @@ scroll-container padding with (a).
   6em floor; under 26em the words "New" and "or" are visually hidden (kept for screen readers); only
   then does the row scroll sideways. Measured: phone at 15px text, dropdown 12em, no scroll; at 24px,
   dropdown at the 6em floor and the row scrolls 15px.
+- **iOS block (found on the operator's iPhone).** Core's `@supports (-webkit-touch-callout: none)`
+  block (every browser on iPhone/iPad) sizes `#world_popup` like a free-standing drawer: `calc(100dvw -
+  5px)` wide, screen-height tall, 36px top margin. Inside the menu that made the lorebook rows 22px
+  wider than the menu and caused the dead space under the activation bar. Compact mode resets it to
+  fill the menu. Test engines never match that `@supports`, so the world-info check loads the block's
+  rules from core's own `mobile-styles.css` on touch profiles.

@@ -513,6 +513,19 @@ body.wtm-wicompact #WorldInfo:has(#wi-advanced-options-toggle):not(:has(#wi-adva
 }
 
 /* Less empty space between the bar and the lorebook row. */
+/* On iPhone and iPad (every browser there), core's iOS-only block sizes #world_popup like a
+   free-standing drawer: screen width minus 5px, screen height minus 70px, 36px top margin. Inside the
+   World Info menu that made every lorebook row wider than the menu (buttons off the right edge) and
+   left dead space under the activation bar. Here it simply fills the menu's width. */
+body.wtm-wicompact #WorldInfo #world_popup {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    max-height: none;
+    margin: 0;
+}
+
 body.wtm-wicompact #world_popup > hr {
     margin: 4px 0;
 }

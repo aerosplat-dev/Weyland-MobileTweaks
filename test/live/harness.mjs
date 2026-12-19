@@ -26,6 +26,9 @@ export const PROFILES = {
     'phone-landscape': { width: 844, height: 390, touch: 'phone' },
     'tablet-portrait': { width: 820, height: 1180, touch: 'tablet' },
     'tablet-landscape': { width: 1180, height: 820, touch: 'tablet' },
+    // An unfolded dual-screen phone (the operator's device reports 669x867, classified as a phone).
+    'fold-portrait': { width: 669, height: 867, touch: 'phone' },
+    'fold-landscape': { width: 867, height: 669, touch: 'phone' },
     desktop: { width: 1440, height: 900, touch: null },
 };
 export const ENGINES = ['webkit', 'chromium', 'firefox'];

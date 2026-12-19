@@ -336,6 +336,25 @@ export const scenarios = {
     },
 
     async 'world-info'(page) {
+        // Real iPhones and iPads (every browser there is WebKit) also apply core's iOS-only block,
+        // @supports (-webkit-touch-callout: none), which test engines never match. On touch profiles
+        // load that block, read from core's own stylesheet, so the check sees what those devices see.
+        const ios = await page.evaluate(async () => {
+            if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return 'not touch';
+            const css = await (await fetch('/css/mobile-styles.css')).text();
+            const start = css.indexOf('@supports (-webkit-touch-callout: none)');
+            if (start < 0) return 'block not found';
+            let i = css.indexOf('{', start) + 1, depth = 1;
+            const from = i;
+            for (; i < css.length && depth; i++) { if (css[i] === '{') depth++; else if (css[i] === '}') depth--; }
+            const style = document.createElement('style');
+            style.id = 'wtm-test-ios-block';
+            style.textContent = css.slice(from, i - 1);
+            document.head.append(style);
+            return 'loaded';
+        });
+        if (ios === 'block not found') expect(false, "core's iOS block was not found in mobile-styles.css");
+        const iosLoaded = ios === 'loaded';
         await page.click('#WIDrawerIcon');
         await page.waitForTimeout(900);
         const read = () => page.evaluate(() => {
