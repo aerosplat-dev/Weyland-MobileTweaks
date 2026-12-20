@@ -7,7 +7,8 @@ alongside Streamlined UI, the Quick Reply bar and both layouts of the Weyland UI
 ## Options
 
 Open **Extensions** and expand **Weyland Mobile Tweaks**. Each feature has its own switch, and all of
-them are on to start with.
+them are on to start with. The two size options show their slider right under their switch while
+they are on.
 
 ### Text and reading
 
@@ -50,19 +51,19 @@ them are on to start with.
 
 ## Text size
 
-With **Text size per device** on, **User Settings** shows **Text size (this device)** in place of the
-Font Scale slider: a slider and a number box from 10 to 24 pixels. It sizes text (messages, the
-message box, menus) and leaves buttons, icons and bars as they are, and it stays the same when you
-rotate the screen.
+With **Text size per device** on, its slider sets the text size on this device, from 10 to 24
+pixels. It sizes text (messages, the message box, menus) and leaves buttons, icons and bars as they
+are, and it stays the same when you rotate the screen.
 
 Each device keeps its own size in its browser. A device you have not set yet starts at 15 on phones
-and computers and 14 on tablets, and **Reset to default** returns to that. Your Font Scale setting is
-left untouched and comes back if you turn this option off.
+and computers and 14 on tablets, and **Reset to default** returns to that. While this option is on,
+the Font Scale slider in **User Settings** is greyed out with a note that this extension is setting
+the text size. Your Font Scale setting is kept and applies again when you turn this option off.
 
 ## Top bar size
 
-With **Top bar size per device** on, **User Settings** shows **Top bar size, % (this device)** just
-below the text size: a slider and a number box from 100% (the standard size) to 150%. The bar and
+With **Top bar size per device** on, its slider sets the top bar size on this device, from 100% (the
+standard size) to 150%. The bar and
 all of its icons grow together, the same with Streamlined UI on or off, and menus and panels open
 below the taller bar.
 

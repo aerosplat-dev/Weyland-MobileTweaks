@@ -533,4 +533,10 @@ scroll-container padding with (a).
   icons (180% of the text font) get the other icons' size.
 - A row wider than the screen (the full layout has nine buttons) narrows its gaps, then shrinks its
   icons (`lib/runtime/topBarFit.js`, `--wtm-topbar-pad` / `--wtm-topbar-fit`); the bar keeps its height.
+- Operator follow-up (2026-12-19): both per-device sliders live in the extension's panel, right under
+  their switch, and exist only while the switch is on. Core's Font Scale is no longer hidden: while
+  Text size per device is on its slider and box are disabled and dimmed, with the note "Overridden by
+  Weyland Mobile Tweaks (Text size per device)." inside its block. (The first version copied the
+  hidden Font Scale block's classes into the new top bar slider, which therefore never showed; the
+  checks now assert the sliders are displayed.)
 

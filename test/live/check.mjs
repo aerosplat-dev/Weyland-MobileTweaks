@@ -664,8 +664,9 @@ export const scenarios = {
             const fs = s => { const e = document.querySelector(s); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
             const html = getComputedStyle(document.documentElement);
             return {
-                fontScaleHidden: document.getElementById('font_scale').closest('.flex-container').classList.contains('wtm-hidden'),
+                fontScaleUi: (() => { const r = document.getElementById('font_scale'), b = r.closest('.flex-container'); return { shown: getComputedStyle(b).display !== 'none', disabled: r.disabled && document.getElementById('font_scale_counter').disabled, note: document.getElementById('wtm-font-scale-note')?.textContent ?? null }; })(),
                 control: document.getElementById('wtm-text-size')?.value ?? null,
+                place: (() => { const b = document.getElementById('wtm-text-size-block'); return b ? { inPanel: Boolean(b.closest('#wtm-settings')), afterSwitch: b.previousElementSibling?.htmlFor ?? null, shown: getComputedStyle(b).display !== 'none' } : null; })(),
                 detected: document.querySelector('#wtm-text-size-block .wtm-size-meta')?.textContent ?? null,
                 body: fs('body'), mes: fs('#chat .mes_text'), input: fs('#send_textarea'), icon: fs('.drawer-icon'),
                 topBar: document.getElementById('top-bar').getBoundingClientRect().height,
@@ -678,7 +679,10 @@ export const scenarios = {
         const setSize = (px) => page.evaluate((v) => { const r = document.getElementById('wtm-text-size'); r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true })); }, px);
         await page.evaluate(() => localStorage.removeItem('wtm:textSize'));
         const out = { start: await sizes() };
-        expect(out.start.fontScaleHidden, 'Font Scale block not hidden');
+        // The slider sits in the extension's panel right under its switch; core's Font Scale stays in
+        // User Settings, disabled, with a note that this extension sets the text size.
+        expect(out.start.place?.inPanel && out.start.place.afterSwitch === 'wtm-feature-textSize' && out.start.place.shown, `text size slider placement ${JSON.stringify(out.start.place)}`);
+        expect(out.start.fontScaleUi.shown && out.start.fontScaleUi.disabled && /Weyland Mobile Tweaks/.test(out.start.fontScaleUi.note ?? ''), `Font Scale while overridden: ${JSON.stringify(out.start.fontScaleUi)}`);
         expect(out.start.detected?.includes(`Detected: ${device[0].toUpperCase()}${device.slice(1)}`), `detected line: ${out.start.detected}`);
         // Only engines that implement text-size-adjust (mobile browsers; Chromium) can show it.
         if (out.start.adjustSupported) expect(out.start.adjust.trim() === '100%', `text-size-adjust ${out.start.adjust}`);
@@ -709,11 +713,12 @@ export const scenarios = {
 
         await page.evaluate(() => document.getElementById('wtm-feature-textSize').click());
         out.off = await page.evaluate(() => ({
-            fontScaleHidden: document.getElementById('font_scale').closest('.flex-container').classList.contains('wtm-hidden'),
+            fontScaleDisabled: document.getElementById('font_scale').disabled || document.getElementById('font_scale_counter').disabled,
+            note: Boolean(document.getElementById('wtm-font-scale-note')),
             control: Boolean(document.getElementById('wtm-text-size-block')),
             inline: document.body.style.getPropertyValue('--mainFontSize'),
         }));
-        expect(!out.off.fontScaleHidden && !out.off.control && out.off.inline === '', `residue after off: ${JSON.stringify(out.off)}`);
+        expect(!out.off.fontScaleDisabled && !out.off.note && !out.off.control && out.off.inline === '', `residue after off: ${JSON.stringify(out.off)}`);
         await page.evaluate(() => document.getElementById('wtm-feature-textSize').click());
         await page.waitForTimeout(2500);
         return out;
@@ -738,7 +743,10 @@ export const scenarios = {
                 outside: icons.map(e => e.getBoundingClientRect()).filter(r => r.top < bar.top - 1 || r.bottom > bar.bottom + 1).length,
                 offscreen: icons.map(e => e.getBoundingClientRect()).filter(r => r.left < -1 || r.right > innerWidth + 1).length,
                 control: document.getElementById('wtm-topbar-size')?.value ?? null,
-                afterTextSize: document.getElementById('wtm-topbar-size-block')?.previousElementSibling?.id ?? null,
+                shown: (() => { const b = document.getElementById('wtm-topbar-size-block'); return Boolean(b) && getComputedStyle(b).display !== 'none' && getComputedStyle(document.getElementById('wtm-topbar-size')).display !== 'none'; })(),
+                textSizeShown: (() => { const b = document.getElementById('wtm-text-size-block'); return Boolean(b) && getComputedStyle(b).display !== 'none'; })(),
+                inPanel: Boolean(document.getElementById('wtm-topbar-size-block')?.closest('#wtm-settings')),
+                afterSwitch: document.getElementById('wtm-topbar-size-block')?.previousElementSibling?.htmlFor ?? null,
                 detected: document.querySelector('#wtm-topbar-size-block .wtm-size-meta')?.textContent ?? null,
             };
         }); };
@@ -771,8 +779,10 @@ export const scenarios = {
         await toggle();
         out.on = await read();
         expect(out.on.control === String(defaults[device]), `slider shows ${out.on.control}, expected ${defaults[device]}`);
+        expect(out.start.shown && out.on.shown, `top bar size slider hidden (at load ${out.start.shown}, after toggling ${out.on.shown})`);
+        expect(out.start.textSizeShown, 'text size slider hidden');
         expect(out.on.detected?.includes(`Detected: ${device[0].toUpperCase()}${device.slice(1)}`), `detected line: ${out.on.detected}`);
-        expect(out.on.afterTextSize === 'wtm-text-size-block', `slider sits after ${out.on.afterTextSize}, expected the text size control`);
+        expect(out.on.inPanel && out.on.afterSwitch === 'wtm-feature-topBarSize', `slider in panel ${out.on.inPanel}, after ${out.on.afterSwitch}, expected right under its switch`);
         scaled(out.start, out.core, defaults[device], 'default');
         scaled(out.on, out.core, defaults[device], 'default after toggling');
 

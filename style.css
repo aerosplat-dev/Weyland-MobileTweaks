@@ -7,14 +7,45 @@ html:has(> body.wtm-textsize) {
     text-size-adjust: 100%;
 }
 
-body.wtm-textsize .wtm-hidden {
-    display: none !important;
+/* Core's Font Scale stays in User Settings, disabled, with a note, while this sets the text size. */
+body.wtm-textsize .wtm-overridden {
+    pointer-events: none;
 }
 
-body.wtm-textsize #wtm-text-size-block .wtm-size-meta,
-body.wtm-topbarsize #wtm-topbar-size-block .wtm-size-meta {
-    opacity: 0.7;
+body.wtm-textsize .wtm-overridden > :not(.wtm-overridden-note) {
+    opacity: 0.4;
+}
+
+body.wtm-textsize .wtm-overridden-note {
+    display: block;
+    flex: 1 1 100%;
     text-align: center;
+    line-height: 1.2;
+}
+
+/* Per-device sliders in the extension's panel, under their switch (text size, top bar size). */
+#wtm-settings .wtm-size-block {
+    margin: 0 0 10px 1.6em;
+}
+
+#wtm-settings .wtm-size-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+}
+
+#wtm-settings .wtm-size-row .neo-range-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#wtm-settings .wtm-size-row .neo-range-input {
+    flex: 0 0 4.5em;
+    width: 4.5em;
+}
+
+#wtm-settings .wtm-size-meta {
+    display: block;
+    opacity: 0.7;
 }
 
 /* Top bar size per device: body.wtm-topbarsize. index.js scales core's --topBarIconSize and

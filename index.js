@@ -10,7 +10,7 @@ import { createThinkingToggle } from './lib/runtime/thinkingToggle.js';
 import { createWorldInfoLayout } from './lib/runtime/worldInfoLayout.js';
 import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, readTextSize, writeTextSize, clearTextSize } from './lib/textSize.js';
 import { TOP_BAR_MIN, TOP_BAR_MAX, TOP_BAR_STEP, readTopBarSize, writeTopBarSize, clearTopBarSize, topBarVars } from './lib/topBarSize.js';
-import { mountTextSizeControl, mountTopBarSizeControl } from './lib/ui/textSizeControl.js';
+import { mountTextSizeControl, mountTopBarSizeControl, overrideFontScale } from './lib/ui/textSizeControl.js';
 import { createTopBarFit } from './lib/runtime/topBarFit.js';
 
 const LOG_PREFIX = `[${MODULE_NAME}]`;
@@ -46,6 +46,7 @@ features.menuFit = { start: acquireTracker, stop: releaseTracker };
 // --mainFontSize on :root, so those keep their standard size while all text follows this one.
 const DEVICE_LABELS = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop' };
 let textSizeControl = null;
+let fontScaleOverride = null;
 
 /** localStorage, or a stand-in that throws, when the browser refuses access to it. */
 function deviceStorage() {
@@ -68,6 +69,7 @@ features.textSize = {
         const html = document.documentElement.style;
         html.setProperty('-webkit-text-size-adjust', '100%');
         html.setProperty('text-size-adjust', '100%');
+        fontScaleOverride = overrideFontScale(document);
         textSizeControl = mountTextSizeControl({
             doc: document,
             deviceLabel: DEVICE_LABELS[device],
@@ -89,6 +91,8 @@ features.textSize = {
         html.removeProperty('text-size-adjust');
         textSizeControl?.destroy();
         textSizeControl = null;
+        fontScaleOverride?.restore();
+        fontScaleOverride = null;
     },
 };
 
@@ -244,16 +248,17 @@ function init() {
     applyDeviceClass();
     window.screen.orientation?.addEventListener('change', applyDeviceClass);
     window.addEventListener('resize', applyDeviceClass);
+    // The panel first: features with their own controls put them under their switch.
+    try {
+        mountSettingsPanel({ doc: document, settings, onToggle });
+    } catch (error) {
+        logError('Building the settings panel', error);
+    }
     for (const f of FEATURES) setFeature(f.key, settings.features[f.key]);
     try {
         startThinkingToggle();
     } catch (error) {
         logError('Starting the thinking toggle', error);
-    }
-    try {
-        mountSettingsPanel({ doc: document, settings, onToggle });
-    } catch (error) {
-        logError('Building the settings panel', error);
     }
 }
 
