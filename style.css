@@ -332,6 +332,12 @@ body.wtm-mesbg #chat .mes[is_user="true"] .mes_block {
     background-color: var(--SmartThemeUserMesBlurTintColor) !important;
 }
 
+/* Recent chats on the home screen get the same faint tint as in Streamlined UI. With Streamlined UI on
+   (body.streamlined-ui) its own rule applies instead. Core's hover highlight stays. */
+body.wtm-mesbg:not(.streamlined-ui) .welcomeRecent .recentChatList .recentChat:not(:hover) {
+    background-color: #FFFFFF11;
+}
+
 /* Swipe arrow and counter: core pins them to the message row's bottom-right corner, which the
    background no longer reaches. They go inside the background's corner, side by side ("1/1 >"), and
    messages that show them keep that much room under their text. */

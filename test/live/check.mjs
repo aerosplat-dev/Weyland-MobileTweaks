@@ -104,8 +104,21 @@ export const scenarios = {
             const homeScroll = await homeAfterResize(page);
             expect(homeScroll.every(t => t <= 1), `home screen scrolled down after a resize: ${homeScroll}`);
         }
+        // Recent chats on the home screen: a faint tint on each, like Streamlined UI's, from Message
+        // backgrounds in the full layout; with Streamlined UI on, its own rule decides, not ours.
+        const recentBg = () => page.evaluate(() => { const r = document.querySelector('#chat .welcomeRecent .recentChatList .recentChat:not(.hidden)'); return r ? getComputedStyle(r).backgroundColor : null; });
+        const recent = { on: await recentBg() };
+        if (recent.on !== null) {
+            const TINT = 'rgba(255, 255, 255, 0.067)';
+            await page.evaluate(() => document.getElementById('wtm-feature-messageBackground').click());
+            recent.off = await recentBg();
+            await page.evaluate(() => document.getElementById('wtm-feature-messageBackground').click());
+            expect(recent.on === TINT, `recent chat background ${recent.on}, expected ${TINT}`);
+            if (env.streamlined) expect(recent.off === TINT, `Streamlined UI's recent chat tint changed with Message backgrounds off: ${recent.off}`);
+            else expect(recent.off === 'rgba(0, 0, 0, 0)', `recent chat background with Message backgrounds off: ${recent.off}`);
+        }
         if (streamlined !== undefined) expect(env.streamlined === streamlined, `layout is not ${streamlined ? 'Streamlined' : 'full'}`);
-        return { env, classes };
+        return { env, classes, recent };
     },
 
     async 'layout-top'(page) {

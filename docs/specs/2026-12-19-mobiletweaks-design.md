@@ -540,3 +540,4 @@ scroll-container padding with (a).
   hidden Font Scale block's classes into the new top bar slider, which therefore never showed; the
   checks now assert the sliders are displayed.)
 
+- Recent chats (2026-12-19): with Message backgrounds on and Streamlined UI off, each home-screen recent chat gets Streamlined's #FFFFFF11 tint (core hover kept); with Streamlined UI on (body.streamlined-ui) its own rule applies.

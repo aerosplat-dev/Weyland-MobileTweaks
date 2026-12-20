@@ -16,7 +16,8 @@ they are on.
   computer can each have their own (see [Text size](#text-size) below).
 - **Message backgrounds**: every message gets a solid, rounded bubble in your theme's message
   colors, in any chat style, so text stays readable over any background image. The swipe arrow and
-  counter sit inside the last message's bubble.
+  counter sit inside the last message's bubble. Each chat in the home screen's recent chats list gets
+  a subtle background too, as Streamlined UI gives it.
 - **Message number and tokens beside the name**: shows each message's number and token count in a
   small badge just left of the character's name. They still follow the Message IDs and Token counts
   options in User Settings.
