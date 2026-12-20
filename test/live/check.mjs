@@ -130,14 +130,24 @@ export const scenarios = {
             // Spacing between neighbouring menu icons (drawers carry Moonlit-style padding, so their boxes touch).
             const icons = [...holder.querySelectorAll(':scope > .drawer .drawer-icon')].map(i => i.getBoundingClientRect()).filter(r => r.width > 0).sort((a, b) => a.left - b.left);
             const iconGaps = icons.slice(1).map((r, i) => Math.round(r.left - icons[i].right));
+            // Every button's glyph (its content box, without its own padding), Streamlined UI's Home and
+            // downloader included: the space between neighbours is the same all along the bar.
+            const glyphs = [...holder.children].filter(e => e.getClientRects().length).map(e => {
+                const g = e.matches('#wt-char-menu-btn, #external_import_button') ? e : e.querySelector(':scope .drawer-icon, :scope > i');
+                if (!g || !g.getClientRects().length) return null;
+                const r = g.getBoundingClientRect(), cs = getComputedStyle(g);
+                return { id: e.id, l: r.left + parseFloat(cs.paddingLeft), r: r.right - parseFloat(cs.paddingRight) };
+            }).filter(g => g && g.r - g.l > 0).sort((a, b) => a.l - b.l);
+            const glyphGaps = glyphs.slice(1).map((g, i) => Math.round(g.l - glyphs[i].r));
             const rows = new Set(items.map(it => Math.round((it.r.top + it.r.bottom) / 2 / 4)));
             // Centered on the screen, not just inside the holder.
-            return { ids: items.map(i => i.id), iconGaps, holder: [Math.round(h.left), Math.round(h.width)], vw: document.documentElement.clientWidth, left: Math.round(items[0].r.left), right: Math.round(document.documentElement.clientWidth - items.at(-1).r.right), rows: rows.size };
+            return { ids: items.map(i => i.id), iconGaps, glyphGaps, glyphIds: glyphs.map(g => g.id), holder: [Math.round(h.left), Math.round(h.width)], vw: document.documentElement.clientWidth, left: Math.round(items[0].r.left), right: Math.round(document.documentElement.clientWidth - items.at(-1).r.right), rows: rows.size };
         });
         const tb = await topBar();
         expect(tb.holder[0] <= 1 && tb.holder[1] >= tb.vw - 1, `top bar does not span the screen: ${tb.holder} of ${tb.vw}`);
         expect(Math.abs(tb.left - tb.right) <= 3, `not centered on screen: left ${tb.left} right ${tb.right}`);
         expect(Math.min(...tb.iconGaps) >= 6, `icons too tight: ${tb.iconGaps}`);
+        expect(Math.max(...tb.glyphGaps) - Math.min(...tb.glyphGaps) <= 2, `uneven top bar spacing: ${tb.glyphGaps} (${tb.glyphIds})`);
         expect(tb.rows === 1, `top bar items on ${tb.rows} rows`);
 
         // Drawers keep their position with the feature on and off.
@@ -202,6 +212,29 @@ export const scenarios = {
                 seam: (() => { const c = document.getElementById('chat'); return { gap: document.getElementById('form_sheld').getBoundingClientRect().top - c.getBoundingClientRect().bottom, border: parseFloat(getComputedStyle(c).borderBottomWidth) }; })(),
             };
         });
+        // Core's script progress (a slash command run from the message box): one straight bar along the
+        // top edge of the whole input panel, in core's colours, instead of the text box's own top border.
+        const bar = () => page.evaluate(() => {
+            const f = document.getElementById('send_form'), b = getComputedStyle(f, '::before');
+            // The bar is placed against the panel itself only if the panel is positioned.
+            // Drawn width: the bar's box times its horizontal scale.
+            const scale = b.transform === 'none' ? 1 : new DOMMatrix(b.transform).a;
+            return { formPos: getComputedStyle(f).position, content: b.content, w: parseFloat(b.width) * scale, h: parseFloat(b.height), top: b.top, left: b.left, borderTop: parseFloat(getComputedStyle(f).borderTopWidth), color: b.backgroundColor, opacity: parseFloat(b.opacity), formW: f.getBoundingClientRect().width, taTop: getComputedStyle(document.getElementById('send_textarea')).borderTopColor };
+        });
+        await page.evaluate(() => { const t = document.getElementById('send_textarea'); t.value = '/delay 600 | /delay 600 | /delay 600'; t.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('send_but').click(); });
+        // Engines start the script at different moments: wait for each state rather than for set times.
+        const until = async (test, ms) => { let last; for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(50)) { last = await bar(); if (test(last)) break; } return last; };
+        const progMid = await until(b => b.w > 1 && b.w < b.formW - 1, 3000);
+        const progDone = await until(b => b.color === 'rgb(81, 163, 81)' && Math.abs(b.w - b.formW) <= 1, 4000);
+        const progGone = await until(b => b.w === 0 || b.opacity === 0, 4000);
+        // Positioned against the panel, over its top border, from its outer left edge.
+        expect(progMid.content !== 'none' && progMid.formPos !== 'static' && progMid.h === 3 && parseFloat(progMid.top) === -progMid.borderTop && parseFloat(progMid.left) === -progMid.borderTop, `progress bar not at the panel's top edge: ${JSON.stringify(progMid)}`);
+        expect(progMid.w > 0 && progMid.w < progMid.formW - 1 && progMid.color === 'rgb(146, 190, 252)', `progress mid-run: ${progMid.w}/${progMid.formW} ${progMid.color}`);
+        expect(progMid.taTop === 'rgba(0, 0, 0, 0)', `text box still draws its own progress border: ${progMid.taTop}`);
+        expect(Math.abs(progDone.w - progDone.formW) <= 1 && progDone.color === 'rgb(81, 163, 81)', `progress when done: ${progDone.w}/${progDone.formW} ${progDone.color}`);
+        expect(progGone.w === 0 || progGone.opacity === 0, `progress bar left on screen: ${JSON.stringify(progGone)}`);
+        await page.evaluate(() => { const t = document.getElementById('send_textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); });
+
         if (m.narrow) {
             // One row: left buttons, text box, send button, vertically centered on each other.
             const mid = (b) => (b.t + b.b) / 2;
@@ -256,13 +289,25 @@ export const scenarios = {
                 expect(m.block === r[`${who}Tint`] && m.radius === '15px', `${style} ${who}: block ${m.block} (${m.radius}) instead of ${r[`${who}Tint`]}`);
                 expect(m.row === 'rgba(0, 0, 0, 0)' && m.rowShadow === 'none', `${style} ${who}: message row keeps ${m.row} / ${m.rowShadow}`);
             }
+            // The same space left and right of every message, scrollbar or not (Document style keeps its
+            // own 30px right gutter).
+            if (style !== 'documentstyle') {
+                const sides = out[`${style}Sides`] = await page.evaluate(() => {
+                    const c = document.getElementById('chat').getBoundingClientRect();
+                    return [...document.querySelectorAll('#chat .mes[mesid]')].slice(-4).map(m => { const b = m.querySelector('.mes_block').getBoundingClientRect(); return [Math.round((b.left - c.left) * 10) / 10, Math.round((c.right - b.right) * 10) / 10]; });
+                });
+                for (const [l, r] of sides) expect(l >= 6 && Math.abs(l - r) <= 1, `${style}: message sides ${l}px / ${r}px, expected equal and at least 6px`);
+            }
             // The last message's swipe arrow and counter sit inside its background, below its text.
             const sw = out[`${style}Swipes`] = await page.evaluate(() => {
                 const mes = document.querySelector('#chat .last_mes');
                 const R = (e) => { if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
                 const text = mes.querySelector('.mes_text'), pad = parseFloat(getComputedStyle(text).paddingBottom);
-                return { block: R(mes.querySelector('.mes_block')), parts: [R(mes.querySelector('.swipe_right')), R(mes.querySelector('.swipes-counter'))].filter(Boolean), textBottom: R(text).b - pad };
+                return { block: R(mes.querySelector('.mes_block')), parts: [R(mes.querySelector('.swipe_right')), R(mes.querySelector('.swipes-counter')), R(mes.querySelector('.swipe_left'))].filter(Boolean), textBottom: R(text).b - pad,
+                    arrow: R(mes.querySelector('.swipe_right')), arrowFont: parseFloat(getComputedStyle(mes.querySelector('.swipe_right')).fontSize) };
             });
+            // The arrow sits a fixed 8px inside the bubble's corner, at a size that suits the bubble.
+            if (sw.arrow) expect(Math.abs(sw.block.r - sw.arrow.r - 8) <= 1 && sw.arrowFont === 16, `${style}: swipe arrow ${(sw.block.r - sw.arrow.r).toFixed(1)}px inside the bubble (want 8), ${sw.arrowFont}px (want 16)`);
             for (const p of sw.parts) {
                 const b = sw.block;
                 expect(p.l >= b.l - 1 && p.r <= b.r + 1 && p.t >= b.t - 1 && p.b <= b.b + 1, `${style}: swipe control ${JSON.stringify(p)} outside the message background ${JSON.stringify(b)}`);

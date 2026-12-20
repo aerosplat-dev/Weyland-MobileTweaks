@@ -541,3 +541,27 @@ scroll-container padding with (a).
   checks now assert the sliders are displayed.)
 
 - Recent chats (2026-12-19): with Message backgrounds on and Streamlined UI off, each home-screen recent chat gets Streamlined's #FFFFFF11 tint (core hover kept); with Streamlined UI on (body.streamlined-ui) its own rule applies.
+
+### 19. Desktop review (operator report, 2026-12-20)
+
+- Top bar spacing with Streamlined UI on: its hidden logo slot (`#logo_block`, width 0) kept 11.5px
+  padding each side, and Home / downloader had none of the drawers' spacing. The logo slot gets no
+  padding; Home and the downloader get the drawers' side padding around a glyph with core's 3px icon
+  padding. Checked: equal gaps between every button's glyph, both layouts, desktop and phone.
+- Script progress (part of Phone input layout, every width): core draws a running slash command's
+  progress as `#send_textarea`'s top border (`--prog` / `--progDone` inline, clip-path), which only
+  covers the text box and clips at its corners. The text box's border colour goes transparent (width
+  kept, so no layout shift) and `lib/runtime/scriptProgress.js` copies the inline values onto
+  `#send_form` (`--wtm-prog` as a 0 to 1 scale, `--wtm-prog-done`, `.wtm-prog-reset` while core
+  resets with transitions off). `#send_form::before` draws a 3px bar over the panel's top border,
+  edge to edge, scaled from the left, in core's colours by `#form_sheld`'s state classes (running
+  blue, paused pulse, success green, error red, aborted orange). `#send_form` becomes
+  `position: relative` for it.
+- Message sides: Message backgrounds had `.mes { padding: 10px 0 }`, so bubbles touched the chat's
+  left edge. Messages now get `--wtm-mes-side` (12px, 8px at 1000px and below) on both sides, and a
+  scrollbar that takes room is matched on the left: `lib/runtime/chatGutter.js` measures it into
+  `--wtm-chat-sbw` (`scrollbar-gutter: stable both-edges` was tried first; WebKit puts both gutters on
+  the right). Overlay and hidden scrollbars measure 0.
+- Swipe arrow (operator follow-up): it follows the new side space, 8px inside the bubble's corner,
+  and is 16px instead of Weyland's `toggle-dependent.css` 1.5x text-size arrow (an !important rule,
+  so the override is !important too). The left arrow sits as far inside the bubble's left edge.

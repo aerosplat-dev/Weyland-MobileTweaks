@@ -15,8 +15,9 @@ they are on.
 - **Text size per device**: pick a text size in pixels for each device, so your phone, tablet and
   computer can each have their own (see [Text size](#text-size) below).
 - **Message backgrounds**: every message gets a solid, rounded bubble in your theme's message
-  colors, in any chat style, so text stays readable over any background image. The swipe arrow and
-  counter sit inside the last message's bubble. Each chat in the home screen's recent chats list gets
+  colors, in any chat style, so text stays readable over any background image. Bubbles keep the same
+  space on both sides of the chat, with or without a scrollbar. The swipe arrow and counter sit inside
+  the last message's bubble. Each chat in the home screen's recent chats list gets
   a subtle background too, as Streamlined UI gives it.
 - **Message number and tokens beside the name**: shows each message's number and token count in a
   small badge just left of the character's name. They still follow the Message IDs and Token counts
@@ -30,7 +31,8 @@ they are on.
 - **Phone input layout**: the menu and wand buttons sit on the left of the message box and the send
   button on its right, all on one row, with compact icons on narrow screens. The Quick Reply bar sits
   below the row. On phones and tablets the message box fills the bottom of the screen with square
-  corners.
+  corners. When a command or Quick Reply script runs, its progress shows as a thin straight bar along
+  the top edge of the input panel.
 
 ### Menus and layout
 

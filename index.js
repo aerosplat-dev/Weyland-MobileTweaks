@@ -12,6 +12,8 @@ import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, readTextSize, writeTextSize, clearTextSiz
 import { TOP_BAR_MIN, TOP_BAR_MAX, TOP_BAR_STEP, readTopBarSize, writeTopBarSize, clearTopBarSize, topBarVars } from './lib/topBarSize.js';
 import { mountTextSizeControl, mountTopBarSizeControl, overrideFontScale } from './lib/ui/textSizeControl.js';
 import { createTopBarFit } from './lib/runtime/topBarFit.js';
+import { createScriptProgress } from './lib/runtime/scriptProgress.js';
+import { createChatGutter } from './lib/runtime/chatGutter.js';
 
 const LOG_PREFIX = `[${MODULE_NAME}]`;
 const { extensionSettings, saveSettingsDebounced } = SillyTavern.getContext();
@@ -154,6 +156,30 @@ features.keyboard = {
         chatKeeper?.destroy();
         chatKeeper = null;
         releaseTracker();
+    },
+};
+
+// Phone input layout: core's script progress becomes a straight bar along the input panel's top edge.
+let scriptProgress = null;
+features.inputLayout = {
+    start() {
+        scriptProgress = createScriptProgress({ win: window, doc: document });
+    },
+    stop() {
+        scriptProgress?.destroy();
+        scriptProgress = null;
+    },
+};
+
+// Message backgrounds: a scrollbar that takes room is matched on the left of every message.
+let chatGutter = null;
+features.messageBackground = {
+    start() {
+        chatGutter = createChatGutter({ win: window, doc: document });
+    },
+    stop() {
+        chatGutter?.destroy();
+        chatGutter = null;
     },
 };
 

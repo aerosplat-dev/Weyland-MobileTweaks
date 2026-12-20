@@ -29,7 +29,7 @@ const PLANS = {
         ['webkit', 'tablet-landscape', 'full', [...LAYOUT, 'message-header']],
         ['firefox', 'phone-portrait', 'full', LAYOUT],
         ['chromium', 'desktop', 'sui', LAYOUT],
-        ['chromium', 'desktop', 'full', [...LAYOUT, 'message-header', 'text-size']],
+        ['chromium', 'desktop', 'full', [...LAYOUT, 'message-bg', 'message-header', 'text-size']],
         ['chromium', 'desktop', null, ['ui-switch']],
     ],
     full: [

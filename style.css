@@ -108,6 +108,25 @@ body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
     flex: 0 0 auto;
 }
 
+/* Streamlined UI's buttons get the same spacing as the menu buttons: the drawers' side padding around
+   a glyph with core's 3px icon padding. Its hidden logo slot (width 0) gets none, or it would leave a
+   blank gap in the row. */
+body.wtm-topbar #top-settings-holder > #option_close_chat.home_button {
+    padding: 0 var(--wtm-topbar-pad, 0.8%);
+}
+
+body.wtm-topbar #top-settings-holder > #option_close_chat.home_button > i {
+    padding: 1px 3px;
+}
+
+body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
+    padding: 1px calc(var(--wtm-topbar-pad, 0.8%) + 3px);
+}
+
+body.wtm-topbar.streamlined-ui #top-settings-holder > #logo_block {
+    padding: 0;
+}
+
 body.wtm-topbar #top-settings-holder .drawer-icon {
     display: inline-flex;
     height: 100%;
@@ -125,6 +144,14 @@ body.wtm-topbar #top-settings-holder .drawer-icon {
 
     body.wtm-topbar #top-settings-holder .drawer-icon.fa-fw {
         width: unset;
+    }
+
+    body.wtm-topbar #top-settings-holder > #option_close_chat.home_button {
+        padding: 0 var(--wtm-topbar-pad, 5px);
+    }
+
+    body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
+        padding: 1px calc(var(--wtm-topbar-pad, 5px) + 3px);
     }
 }
 
@@ -224,6 +251,62 @@ body.wtm-input:is(.wtm-device-phone, .wtm-device-tablet) #send_form:has(#send_te
     outline: none;
 }
 
+/* Script progress (part of Phone input layout, every width): core draws a running slash command's
+   progress as the text box's own top border, which only spans the text box, between the buttons and
+   with its rounded corners. lib/runtime/scriptProgress.js copies the progress onto the input panel;
+   it shows as one straight bar along the panel's top edge, in core's colours. */
+body.wtm-input #send_textarea {
+    border-top-color: transparent !important;
+}
+
+/* Core leaves the panel unpositioned; the bar is placed against it. (The only positioned thing inside,
+   Quick Reply's pop-out button, is placed against the Quick Reply bar.) */
+body.wtm-input #send_form {
+    position: relative;
+}
+
+/* Over the panel's 1px top border, edge to edge, grown from the left by the progress. */
+body.wtm-input #send_form::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    z-index: 3;
+    height: 3px;
+    width: calc(100% + 2px);
+    transform: scaleX(var(--wtm-prog, 0));
+    transform-origin: left center;
+    background-color: rgb(146, 190, 252);
+    opacity: calc(1 - var(--wtm-prog-done, 0));
+    transition: transform var(--animation-duration-2x), opacity var(--animation-duration-2x);
+    pointer-events: none;
+}
+
+body.wtm-input #send_form.wtm-prog-reset::before {
+    transition: none;
+}
+
+body.wtm-input #form_sheld.script_success #send_form::before {
+    background-color: rgb(81, 163, 81);
+}
+
+body.wtm-input #form_sheld.script_error #send_form::before {
+    background-color: rgb(189, 54, 47);
+}
+
+body.wtm-input #form_sheld.script_aborted #send_form::before {
+    background-color: rgb(215, 136, 114);
+}
+
+body.wtm-input #form_sheld.isExecutingCommandsFromChatInput.script_paused #send_form::before {
+    animation: wtm-prog-pulse 1500ms ease-in-out infinite;
+}
+
+@keyframes wtm-prog-pulse {
+    0%, 100% { background-color: rgb(146, 190, 252); }
+    50% { background-color: rgb(215, 136, 114); }
+}
+
 /* Hide scrollbars on narrow screens: body.wtm-noscrollbars (scrolling itself still works) */
 @media screen and (max-width: 1000px) {
     body.wtm-noscrollbars,
@@ -313,7 +396,21 @@ body.wtm-mesbg #chat .mes {
     border: none;
     box-shadow: none !important;
     background-color: unset !important;
-    padding: 10px 0;
+    padding: 10px var(--wtm-mes-side) 10px calc(var(--wtm-mes-side) + var(--wtm-chat-sbw, 0px));
+}
+
+/* The same space left and right of every message. A scrollbar that takes room (classic scrollbars on
+   a computer) is matched on the left: lib/runtime/chatGutter.js measures it into --wtm-chat-sbw
+   (0 for overlay or hidden scrollbars). scrollbar-gutter: both-edges would do this, but WebKit puts
+   both gutters on the right. */
+body.wtm-mesbg {
+    --wtm-mes-side: 12px;
+}
+
+@media screen and (max-width: 1000px) {
+    body.wtm-mesbg {
+        --wtm-mes-side: 8px;
+    }
 }
 
 body.wtm-mesbg #chat .mes .mes_block {
@@ -342,7 +439,7 @@ body.wtm-mesbg:not(.streamlined-ui) .welcomeRecent .recentChatList .recentChat:n
    background no longer reaches. They go inside the background's corner, side by side ("1/1 >"), and
    messages that show them keep that much room under their text. */
 body.wtm-mesbg #chat .mes .swipeRightBlock {
-    right: 8px;
+    right: calc(var(--wtm-mes-side) + 8px);
     bottom: calc(10px + 4px);
     flex-direction: row-reverse;
     align-items: center;
@@ -350,7 +447,20 @@ body.wtm-mesbg #chat .mes .swipeRightBlock {
 
 /* Document style keeps 30px free right of the background. */
 body.wtm-mesbg.documentstyle #chat .mes .swipeRightBlock {
-    right: calc(30px + 8px);
+    right: calc(var(--wtm-mes-side) + 30px + 8px);
+}
+
+/* Core's arrows sit in 25px boxes, and Weyland's own stylesheet (toggle-dependent.css) turns them into
+   text arrows at 1.5x the text size, with !important; a little smaller suits the bubble's corner. The
+   left arrow (several swipes) sits as far inside the bubble's left edge. */
+body.wtm-mesbg #chat .mes :is(.swipe_left, .swipe_right) {
+    font-size: 16px !important;
+    width: 20px;
+    height: 20px;
+}
+
+body.wtm-mesbg #chat .mes .swipe_left {
+    left: calc(var(--wtm-mes-side) + var(--wtm-chat-sbw, 0px) + 8px);
 }
 
 body.wtm-mesbg #chat .mes.last_mes:not(.smallSysMes),
