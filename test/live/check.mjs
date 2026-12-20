@@ -645,7 +645,8 @@ export const scenarios = {
         // Residue: both tracker users off means no inline variables and no class.
         await page.evaluate(() => { document.getElementById('wtm-feature-menuFit').click(); document.getElementById('wtm-feature-keyboard').click(); });
         out.residue = await page.evaluate(() => ({ style: document.documentElement.getAttribute('style') ?? '', kb: document.body.classList.contains('wtm-kb-open') }));
-        expect(!/--wtm-/.test(out.residue.style), `inline vars left behind: ${out.residue.style}`);
+        // Top bar size (still on) keeps its own fitting variables.
+        expect(!/--wtm-(?!topbar-)/.test(out.residue.style), `inline vars left behind: ${out.residue.style}`);
         expect(!out.residue.kb, 'wtm-kb-open left behind');
         await page.evaluate(() => { document.getElementById('wtm-feature-menuFit').click(); document.getElementById('wtm-feature-keyboard').click(); });
         // --wtm-vvh is written only while a keyboard is open; the tracker always writes the input height.
@@ -665,7 +666,7 @@ export const scenarios = {
             return {
                 fontScaleHidden: document.getElementById('font_scale').closest('.flex-container').classList.contains('wtm-hidden'),
                 control: document.getElementById('wtm-text-size')?.value ?? null,
-                detected: document.querySelector('#wtm-text-size-block .wtm-text-size-meta')?.textContent ?? null,
+                detected: document.querySelector('#wtm-text-size-block .wtm-size-meta')?.textContent ?? null,
                 body: fs('body'), mes: fs('#chat .mes_text'), input: fs('#send_textarea'), icon: fs('.drawer-icon'),
                 topBar: document.getElementById('top-bar').getBoundingClientRect().height,
                 sendBtn: parseFloat(getComputedStyle(document.getElementById('send_but')).fontSize),
@@ -714,6 +715,96 @@ export const scenarios = {
         }));
         expect(!out.off.fontScaleHidden && !out.off.control && out.off.inline === '', `residue after off: ${JSON.stringify(out.off)}`);
         await page.evaluate(() => document.getElementById('wtm-feature-textSize').click());
+        await page.waitForTimeout(2500);
+        return out;
+    },
+
+    // Top bar size per device: the bar and every icon on it (Streamlined UI's Home and downloader
+    // buttons included) scale together from core's size, the same in either layout.
+    async 'top-bar-size'(page) {
+        const device = PROFILES[profile].touch ?? 'desktop';
+        const defaults = { desktop: 100, tablet: 125, phone: 125 };
+        const read = async () => { await page.waitForTimeout(800); return page.evaluate(() => {
+            const bar = document.getElementById('top-bar').getBoundingClientRect();
+            const holder = document.getElementById('top-settings-holder');
+            const icons = [...holder.querySelectorAll('.drawer-icon, #option_close_chat.home_button i, #wt-char-menu-btn')]
+                .filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none');
+            const sheld = document.getElementById('sheld').getBoundingClientRect();
+            return {
+                bar: bar.height, barBottom: bar.bottom, sheldTop: sheld.top, holder: holder.getBoundingClientRect().height,
+                refIcon: parseFloat(getComputedStyle(document.getElementById('rightNavDrawerIcon')).fontSize),
+                fit: document.documentElement.style.getPropertyValue('--wtm-topbar-fit'),
+                icons: Object.fromEntries(icons.map((e, i) => [`${e.id || e.parentElement.id || e.tagName}#${i}`, parseFloat(getComputedStyle(e).fontSize)])),
+                outside: icons.map(e => e.getBoundingClientRect()).filter(r => r.top < bar.top - 1 || r.bottom > bar.bottom + 1).length,
+                offscreen: icons.map(e => e.getBoundingClientRect()).filter(r => r.left < -1 || r.right > innerWidth + 1).length,
+                control: document.getElementById('wtm-topbar-size')?.value ?? null,
+                afterTextSize: document.getElementById('wtm-topbar-size-block')?.previousElementSibling?.id ?? null,
+                detected: document.querySelector('#wtm-topbar-size-block .wtm-size-meta')?.textContent ?? null,
+            };
+        }); };
+        const toggle = () => page.evaluate(() => document.getElementById('wtm-feature-topBarSize').click());
+        const setSize = (v) => page.evaluate((x) => { const r = document.getElementById('wtm-topbar-size'); r.value = String(x); r.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+        // Core's bar is as tall as its buttons row; the bar's background (core sizes it like the message
+        // box) and every icon follow the percent, all icons one size (Streamlined's Home and downloader too).
+        const scaled = (now, core, pct, tag) => {
+            expect(Math.abs(now.holder - core.holder * pct / 100) <= 1, `${tag}: buttons row ${now.holder}px, expected ${core.holder} x ${pct}%`);
+            expect(Math.abs(now.bar - now.holder) <= 1, `${tag}: bar background ${now.bar}px, buttons row ${now.holder}px`);
+            expect(now.sheldTop >= now.barBottom - 1, `${tag}: page starts at ${now.sheldTop}, under the bar (bottom ${now.barBottom})`);
+            expect(now.outside === 0, `${tag}: ${now.outside} icon(s) stick out of the bar`);
+            expect(now.offscreen === 0, `${tag}: ${now.offscreen} icon(s) off the side of the screen`);
+            // A row too wide for the screen (the full layout on a phone) gets smaller icons to fit.
+            const want = core.refIcon * pct / 100;
+            const px = Object.values(now.icons);
+            expect(Math.max(...px) - Math.min(...px) <= 0.6, `${tag}: icons of different sizes ${JSON.stringify(now.icons)}`);
+            if (now.fit) expect(Math.max(...px) < want, `${tag}: fitted to the screen (${now.fit}) but icons ${Math.max(...px)}px are not smaller than ${want.toFixed(2)}`);
+            else expect(Math.abs(px[0] - want) <= 0.6, `${tag}: icons ${px[0]}px, expected ${want.toFixed(2)} (${core.refIcon} x ${pct}%)`);
+            expect(Object.keys(now.icons).length === Object.keys(core.icons).length, `${tag}: ${Object.keys(now.icons).length} icons, ${Object.keys(core.icons).length} with the feature off`);
+        };
+        await page.evaluate(() => localStorage.removeItem('wtm:topBarSize'));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitForApp(page);
+        const out = { start: await read() };
+        await toggle();
+        out.core = await read();
+        expect(out.core.control === null, 'slider still shown with the feature off');
+        expect(!/--topBar/.test(await page.evaluate(() => document.documentElement.getAttribute('style') ?? '')), 'top bar variables left on <html> with the feature off');
+        await toggle();
+        out.on = await read();
+        expect(out.on.control === String(defaults[device]), `slider shows ${out.on.control}, expected ${defaults[device]}`);
+        expect(out.on.detected?.includes(`Detected: ${device[0].toUpperCase()}${device.slice(1)}`), `detected line: ${out.on.detected}`);
+        expect(out.on.afterTextSize === 'wtm-text-size-block', `slider sits after ${out.on.afterTextSize}, expected the text size control`);
+        scaled(out.start, out.core, defaults[device], 'default');
+        scaled(out.on, out.core, defaults[device], 'default after toggling');
+
+        await setSize(150);
+        out.at150 = await read();
+        scaled(out.at150, out.core, 150, '150%');
+        // A small phone (320px wide): the row still fits, by narrower gaps and then smaller icons.
+        if (device === 'phone') {
+            const vp = page.viewportSize();
+            await page.setViewportSize({ width: 320, height: vp.height });
+            out.small = await read();
+            scaled(out.small, out.core, 150, '150% at 320px');
+            await page.setViewportSize(vp);
+        }
+
+        // Text size does not move the bar or its icons.
+        await page.evaluate(() => { const r = document.getElementById('wtm-text-size'); r.value = '20'; r.dispatchEvent(new Event('input', { bubbles: true })); });
+        out.text20 = await read();
+        scaled(out.text20, out.core, 150, '150% with 20px text');
+        await page.evaluate(() => document.getElementById('wtm-text-size-reset').click());
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitForApp(page);
+        out.reloaded = await read();
+        expect(out.reloaded.control === '150', `size not kept after reload: ${out.reloaded.control}`);
+        scaled(out.reloaded, out.core, 150, 'reloaded');
+
+        await page.evaluate(() => document.getElementById('wtm-topbar-size-reset').click());
+        out.reset = await read();
+        expect(out.reset.control === String(defaults[device]), `reset gave ${out.reset.control}`);
+        scaled(out.reset, out.core, defaults[device], 'reset');
+        await page.evaluate(() => localStorage.removeItem('wtm:topBarSize'));
         await page.waitForTimeout(2500);
         return out;
     },

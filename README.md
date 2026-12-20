@@ -33,6 +33,8 @@ them are on to start with.
 ### Menus and layout
 
 - **Centered top bar**: groups the top-bar buttons in the middle with even spacing.
+- **Top bar size per device**: makes the top bar and its icons larger so they are easier to tap,
+  with a size saved for each device (see [Top bar size](#top-bar-size) below).
 - **Menus fit the screen**: side panels sit under the top bar at full height, and top-bar menus stop
   above the message box, even while the keyboard is open.
 - **No menu animations**: menus and panels open instantly instead of sliding in.
@@ -56,3 +58,14 @@ rotate the screen.
 Each device keeps its own size in its browser. A device you have not set yet starts at 15 on phones
 and computers and 14 on tablets, and **Reset to default** returns to that. Your Font Scale setting is
 left untouched and comes back if you turn this option off.
+
+## Top bar size
+
+With **Top bar size per device** on, **User Settings** shows **Top bar size, % (this device)** just
+below the text size: a slider and a number box from 100% (the standard size) to 150%. The bar and
+all of its icons grow together, the same with Streamlined UI on or off, and menus and panels open
+below the taller bar.
+
+Phones and tablets start at 125% and computers at 100%, and **Reset to default** returns to that.
+When the buttons would not fit across the screen (many buttons on a narrow phone), the space between
+them narrows first and then the icons shrink just enough to fit.

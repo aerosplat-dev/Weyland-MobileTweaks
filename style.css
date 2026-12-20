@@ -11,9 +11,43 @@ body.wtm-textsize .wtm-hidden {
     display: none !important;
 }
 
-body.wtm-textsize #wtm-text-size-block .wtm-text-size-meta {
+body.wtm-textsize #wtm-text-size-block .wtm-size-meta,
+body.wtm-topbarsize #wtm-topbar-size-block .wtm-size-meta {
     opacity: 0.7;
     text-align: center;
+}
+
+/* Top bar size per device: body.wtm-topbarsize. index.js scales core's --topBarIconSize and
+   --topBarBlockPadding on <html>, which sets the buttons row's height and the icons. Core sizes the
+   bar's background like the message box (--bottomFormBlockSize), so it gets the row's height.
+   Streamlined UI sizes its Home and character downloader buttons at 180% of the text font, so they
+   would neither scale with the bar nor match the other icons: they get the other icons' size (core's
+   icon size, or Centered top bar's share of it), the same in either layout. */
+body.wtm-topbarsize #top-bar {
+    height: var(--topBarBlockSize);
+}
+
+body.wtm-topbarsize:not(.wtm-topbar) #top-settings-holder #option_close_chat.home_button i,
+body.wtm-topbarsize:not(.wtm-topbar) #top-settings-holder #wt-char-menu-btn {
+    font-size: calc(var(--topBarIconSize) * var(--wtm-topbar-fit, 1));
+}
+
+body.wtm-topbarsize.wtm-topbar #top-settings-holder #option_close_chat.home_button i,
+body.wtm-topbarsize.wtm-topbar #top-settings-holder #wt-char-menu-btn {
+    font-size: calc(var(--topBarIconSize) * 0.725 * var(--wtm-topbar-fit, 1));
+}
+
+@media screen and (max-width: 1000px) {
+    body.wtm-topbarsize.wtm-topbar #top-settings-holder #option_close_chat.home_button i,
+    body.wtm-topbarsize.wtm-topbar #top-settings-holder #wt-char-menu-btn {
+        font-size: calc(var(--topBarIconSize) * 0.75 * var(--wtm-topbar-fit, 1));
+    }
+}
+
+/* While the row is measured for fitting (lib/runtime/topBarFit.js), sizes change without animating. */
+html.wtm-topbar-measuring #top-settings-holder,
+html.wtm-topbar-measuring #top-settings-holder * {
+    transition: none !important;
 }
 
 /* Keyboard and scroll fixes: body.wtm-keyboard */
@@ -33,7 +67,7 @@ body.wtm-topbar #top-settings-holder {
 
 body.wtm-topbar #top-settings-holder > .drawer {
     width: auto;
-    padding: 0 0.8%;
+    padding: 0 var(--wtm-topbar-pad, 0.8%);
 }
 
 body.wtm-topbar #top-settings-holder > #option_close_chat.home_button,
@@ -46,16 +80,16 @@ body.wtm-topbar #top-settings-holder > #wt-char-menu-btn {
 body.wtm-topbar #top-settings-holder .drawer-icon {
     display: inline-flex;
     height: 100%;
-    font-size: calc(var(--topBarIconSize) * 0.725);
+    font-size: calc(var(--topBarIconSize) * 0.725 * var(--wtm-topbar-fit, 1));
 }
 
 @media screen and (max-width: 1000px) {
     body.wtm-topbar #top-settings-holder > .drawer {
-        padding: 0 5px;
+        padding: 0 var(--wtm-topbar-pad, 5px);
     }
 
     body.wtm-topbar #top-settings-holder .drawer-icon {
-        font-size: calc(var(--topBarIconSize) * 0.75);
+        font-size: calc(var(--topBarIconSize) * 0.75 * var(--wtm-topbar-fit, 1));
     }
 
     body.wtm-topbar #top-settings-holder .drawer-icon.fa-fw {
@@ -199,8 +233,11 @@ body.wtm-menufit:not(.movingUI) .drawer-content:not(.fillLeft):not(.fillRight) {
 
 /* Phones and tablets: the side panels start under the top bar at every width. Wider than 1000px core
    hangs them from the very top, and its iOS-only block stretches them across the screen there (iPad
-   landscape), covering the top bar and the button that closes them. */
-body.wtm-menufit:is(.wtm-device-phone, .wtm-device-tablet):not(.movingUI) :is(#left-nav-panel, #right-nav-panel) {
+   landscape), covering the top bar and the button that closes them. Top-bar menus too: that block
+   hangs them 36px down (the standard bar and a pixel), so a larger top bar (Top bar size per device,
+   on with or without this feature) would cover their top. Elsewhere core already places them here. */
+body.wtm-menufit:is(.wtm-device-phone, .wtm-device-tablet):not(.movingUI) :is(#left-nav-panel, #right-nav-panel),
+body:is(.wtm-menufit, .wtm-topbarsize):is(.wtm-device-phone, .wtm-device-tablet):not(.movingUI) .drawer-content:not(.fillLeft):not(.fillRight) {
     top: var(--topBarBlockSize);
     margin-top: 0;
 }

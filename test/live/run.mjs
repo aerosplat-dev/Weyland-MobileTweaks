@@ -16,7 +16,7 @@ const check = fileURLToPath(new URL('./check.mjs', import.meta.url));
 const { scenarios } = await import('./check.mjs');
 const ALL = Object.keys(scenarios);
 
-const LAYOUT = ['boot', 'layout-top', 'layout-input', 'world-info', 'menu-fit'];
+const LAYOUT = ['boot', 'layout-top', 'top-bar-size', 'layout-input', 'world-info', 'menu-fit'];
 const BEHAVIOUR = ['message-bg', 'message-header', 'text-size', 'edit-caret', 'anchor', 'streaming', 'caret'];
 
 /** [engine, profile, layout ('sui' | 'full' | null: leave the operator's layout), scenarios] */

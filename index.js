@@ -9,7 +9,9 @@ import { createMessageMeta } from './lib/runtime/messageMeta.js';
 import { createThinkingToggle } from './lib/runtime/thinkingToggle.js';
 import { createWorldInfoLayout } from './lib/runtime/worldInfoLayout.js';
 import { TEXT_SIZE_MIN, TEXT_SIZE_MAX, readTextSize, writeTextSize, clearTextSize } from './lib/textSize.js';
-import { mountTextSizeControl } from './lib/ui/textSizeControl.js';
+import { TOP_BAR_MIN, TOP_BAR_MAX, TOP_BAR_STEP, readTopBarSize, writeTopBarSize, clearTopBarSize, topBarVars } from './lib/topBarSize.js';
+import { mountTextSizeControl, mountTopBarSizeControl } from './lib/ui/textSizeControl.js';
+import { createTopBarFit } from './lib/runtime/topBarFit.js';
 
 const LOG_PREFIX = `[${MODULE_NAME}]`;
 const { extensionSettings, saveSettingsDebounced } = SillyTavern.getContext();
@@ -89,6 +91,45 @@ features.textSize = {
         textSizeControl = null;
     },
 };
+
+// Top bar size per device: core's two top bar variables, scaled, set on <html> where core defines
+// them, so the bar, its icons and everything placed under the bar follow.
+let topBarSizeControl = null;
+let topBarFit = null;
+function applyTopBarSize(percent) {
+    for (const [name, value] of Object.entries(topBarVars(percent))) document.documentElement.style.setProperty(name, value);
+    topBarSizeControl?.setValue(percent);
+    topBarFit?.refresh();
+}
+
+features.topBarSize = {
+    start() {
+        const device = detectDevice();
+        topBarSizeControl = mountTopBarSizeControl({
+            doc: document,
+            deviceLabel: DEVICE_LABELS[device],
+            value: readTopBarSize(deviceStorage(), device),
+            min: TOP_BAR_MIN,
+            max: TOP_BAR_MAX,
+            step: TOP_BAR_STEP,
+            onChange: (percent) => applyTopBarSize(writeTopBarSize(deviceStorage(), percent)),
+            onReset: () => {
+                clearTopBarSize(deviceStorage());
+                applyTopBarSize(readTopBarSize(deviceStorage(), detectDevice()));
+            },
+        });
+        topBarFit = createTopBarFit({ win: window, doc: document });
+        applyTopBarSize(readTopBarSize(deviceStorage(), device));
+    },
+    stop() {
+        topBarFit?.destroy();
+        topBarFit = null;
+        for (const name of Object.keys(topBarVars(100))) document.documentElement.style.removeProperty(name);
+        topBarSizeControl?.destroy();
+        topBarSizeControl = null;
+    },
+};
+
 // Keyboard and scroll fixes: the chat keeper (and, in later tasks, the caret keeper and page-slide guard).
 let chatKeeper = null;
 let caretKeeper = null;

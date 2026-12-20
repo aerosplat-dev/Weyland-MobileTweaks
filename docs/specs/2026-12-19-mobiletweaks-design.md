@@ -519,3 +519,18 @@ scroll-container padding with (a).
   message background. With message backgrounds on they sit side by side inside the background's
   bottom-right corner (clear of Document style's 30px right gutter), and every message that shows
   them keeps 20px under its text.
+
+### 18. Top bar size per device (operator request, 2026-12-19)
+
+- New switch "Top bar size per device" (on by default), with a "Top bar size, % (this device)"
+  slider in User Settings right after the text size control: 100% to 150% in steps of 5, saved in
+  the device's localStorage (`wtm:topBarSize`); phones and tablets default to 125% (about Apple's
+  44pt tap height), computers to 100% (operator's choice).
+- It scales core's `--topBarIconSize` and `--topBarBlockPadding` on `<html>`, so `--topBarBlockSize`
+  and everything placed under the bar follow. Core sizes `#top-bar`'s background with
+  `--bottomFormBlockSize`, so it gets `--topBarBlockSize`.
+- Same size with Streamlined UI on or off (operator): Streamlined's Home and character downloader
+  icons (180% of the text font) get the other icons' size.
+- A row wider than the screen (the full layout has nine buttons) narrows its gaps, then shrinks its
+  icons (`lib/runtime/topBarFit.js`, `--wtm-topbar-pad` / `--wtm-topbar-fit`); the bar keeps its height.
+
